@@ -1,231 +1,497 @@
 ---
 title: Fan-out / fan-in builds
 linkTitle: Fan-out / fan-in builds
-description: Run parallel module builds across multiple VMs and assemble the results in a single host app build
-draft: true
-weight: 5
+description: Run independent module builds in parallel across CPU cores or multiple VMs and assemble the results in a single host app build
+weight: 6
 aliases:
   - /yaml-running-builds/fan-out-fan-in
 keywords:
   - fan-out fan-in
   - parallel builds
-  - distributed builds
-  - monorepo CI/CD
-  - super-app build
-  - Nx Cloud DTE
-  - Turborepo Codemagic
-  - modular build pipeline
-  - codemagic.yaml parallel workflows
+  - modular Android builds
+  - Gradle parallel execution
+  - KMP parallel builds
+  - Flutter Melos CI
   - Codemagic REST API orchestration
+  - mobile monorepo CI/CD
+  - super-app build pipeline
+  - Gradle build cache CI
 ---
-
 
 ## Overview
 
-Fan-out/fan-in is a build orchestration pattern where independent components are built in parallel (the fan-out), and a subsequent step waits for all of them to complete before proceeding (the fan-in). It is the natural shape of any modular build pipeline: compile the pieces independently, then assemble the whole.
+Fan-out/fan-in is a build pattern where independent modules compile in parallel (the fan-out), and a subsequent step waits for all of them to complete before proceeding (the fan-in). It is the natural CI topology for any modular mobile app: compile the pieces independently, then assemble the whole.
 
-The pattern is most common in super-app and monorepo architectures. A typical example: a host application is assembled from several independently-built miniapps or feature modules. Each module can be compiled on a separate machine simultaneously. The host app build only starts once every module artifact is available — and it fails fast if any module fails.
+In a sequential CI pipeline, 12 modules averaging 8 minutes each means 96 minutes of waiting before your app binary starts building — even if those modules have no dependency on each other and could all run simultaneously. Fan-out/fan-in eliminates that wait. The total pipeline time becomes the duration of the slowest single module, not the sum of all of them.
 
 {{< mermaid >}}
 flowchart TD
-    trigger([Git push to main]) --> coordinator
+    trigger([Git push to main]) --> build
 
-    subgraph coordinator[Coordinator build]
-        coord_step[Trigger module builds via REST API]
+    subgraph build[Single build — or coordinator]
+        step[Trigger module builds]
     end
 
-    coordinator --> moduleA & moduleB & moduleC
+    build --> modA & modB & modC
 
     subgraph parallel[Parallel module builds]
-        moduleA[Module A]
-        moduleB[Module B]
-        moduleC[Module C]
+        modA[Module A]
+        modB[Module B]
+        modC[Module C]
     end
 
-    moduleA & moduleB & moduleC --> fanin{All succeeded?}
-
-    fanin -->|Yes| host[Host app build\nassembles module artifacts]
-    fanin -->|No| fail([Build failed])
+    modA & modB & modC --> fanin{All succeeded?}
+    fanin -->|Yes| host[Host app build]
+    fanin -->|No| fail([Pipeline failed])
 {{< /mermaid >}}
 
-Codemagic does not have a built-in DAG (directed acyclic graph) UI for declaring these dependencies. Instead, you implement fan-out/fan-in through one of the approaches described below. The right choice depends on your stack, your team's existing tooling, and how much orchestration complexity you are willing to own.
+This page covers three approaches. Choose based on your framework, team size, and how much parallelism you need.
+
+| Approach | Best for | Machines used |
+|---|---|---|
+| [Gradle parallel execution](#approach-1-gradle-parallel-execution-android--kmp) | Android and KMP teams, any size | Single VM |
+| [Melos](#approach-2-melos-flutter) | Flutter teams | Single VM |
+| [Multi-machine coordinator](#approach-3-multi-machine-coordinator) | Large teams, 20+ modules, or KMP cross-platform builds | Multiple VMs |
 
 ---
 
 ## Prerequisites
 
-| **Item** | **Where to get it** |
+| Item | Where to get it |
 |---|---|
-| Codemagic account (Team plan or higher) | [Sign up for free](https://codemagic.io/signup) |
-| Codemagic API token | **Account settings → API token** |
-| App ID for your app | From the browser address bar (e.g. `https://codemagic.io/app/<APP_ID>/settings`) after selecting **Applications** → **Open app settings (cogwheel icon)** |
-| Sufficient concurrencies | **Team Settings → Concurrencies** — you need enough concurrent slots for the main workflow plus parallel build branches |
+| Codemagic account | [Sign up free](https://codemagic.io/signup) |
+| Multi-module Android, KMP, or Flutter monorepo | Your existing project |
+| Codemagic API token (Approach 3 only) | **Personal Account → Settings → Integrations → Codemagic API → Show** |
+| App ID (Approach 3 only) | Browser address bar at `https://codemagic.io/app/<APP_ID>/settings` |
 
-{{< spacer >}}
+---
+
+## Approach 1: Gradle parallel execution (Android / KMP)
+
+Gradle understands your module dependency graph. When you enable parallel execution, it compiles all modules that have no dependency on each other simultaneously — automatically, on the same VM, with no changes to your project structure or workflow configuration beyond two lines in `gradle.properties`.
+
+This is the right starting point for any Android or KMP project with more than a handful of modules.
+
+### Step 1: Enable parallel execution and build cache
+
+Add the following to `gradle.properties` at the root of your repository:
+
+{{< highlight properties "style=paraiso-dark">}}
+# Build independent modules simultaneously across CPU cores
+org.gradle.parallel=true
+
+# Cache compiled task outputs — skip recompiling unchanged modules
+org.gradle.caching=true
+
+# Disable the daemon on CI (VMs are ephemeral, the daemon adds no benefit)
+org.gradle.daemon=false
+{{< /highlight >}}
+
+`org.gradle.parallel=true` makes Gradle walk your dependency graph and run tasks on independent modules concurrently. `org.gradle.caching=true` enables the local build cache, which stores the output of every Gradle task keyed by a hash of its inputs. If a module and all its dependencies are unchanged since the last build, Gradle replays the cached output instead of recompiling. On Codemagic, the Gradle cache directory is preserved between builds using `cache_paths`, so cache hits carry over from run to run.
+
+### Step 2: Configure codemagic.yaml
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  android-modular-build:
+    name: Android Modular Build
+    instance_type: linux_x2
+    max_build_duration: 60
+    environment:
+      android_signing:
+        - keystore_reference   # reference name from Team Settings → Code signing identities
+    cache:
+      cache_paths:
+        # Gradle dependency and build output cache.
+        # Do NOT cache ~/.gradle — only the caches subdirectory.
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Build release AAB
+        script: |
+          ./gradlew bundleRelease \
+            --parallel \
+            --build-cache \
+            --no-daemon
+    artifacts:
+      - app/build/outputs/bundle/**/*.aab
+      - app/build/outputs/apk/**/*.apk
+{{< /highlight >}}
+
+The `--parallel`, `--build-cache`, and `--no-daemon` flags passed on the command line override any project-level settings, so you do not need to rely on `gradle.properties` alone.
+
+### KMP variant
+
+For Kotlin Multiplatform projects, iOS framework compilation (Kotlin/Native) requires macOS. Use `mac_mini_m2` or `mac_mini_m4` and add the Kotlin/Native toolchain cache:
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  kmp-build:
+    name: KMP Build (iOS + Android)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      android_signing:
+        - keystore_reference
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: YOUR_BUNDLE_ID
+      xcode: latest
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
+        # Kotlin/Native compiler toolchain — large download, worth caching
+        - ~/.konan
+    scripts:
+      - name: Set up code signing
+        script: xcode-project use-profiles
+
+      - name: Build KMP shared framework and Android app
+        script: |
+          ./gradlew \
+            :androidApp:bundleRelease \
+            :shared:assembleMobileReleaseXCFramework \
+            --parallel \
+            --build-cache \
+            --no-daemon
+
+      - name: Build iOS app
+        script: |
+          xcodebuild archive \
+            -workspace iosApp/iosApp.xcworkspace \
+            -scheme iosApp \
+            -archivePath build/iosApp.xcarchive \
+            -destination "generic/platform=iOS" \
+            OTHER_CODE_SIGN_FLAGS="--keychain /Users/builder/Library/Keychains/ios-build.keychain"
+
+          xcodebuild -exportArchive \
+            -archivePath build/iosApp.xcarchive \
+            -exportOptionsPlist exportOptions.plist \
+            -exportPath build/ios-output
+
+    artifacts:
+      - androidApp/build/outputs/bundle/**/*.aab
+      - build/ios-output/**/*.ipa
+{{< /highlight >}}
 
 {{<notebox>}}
- ⚠️ **Note:** If your team plan has 4 concurrencies and you fan out to 5 modules, the first 3 builds start immediately and the remaining 2 queue. Additional concurrencies can be added to your plan at any time.
+**Note:** `--parallel` in Gradle parallelises tasks across CPU cores on the same machine. On `mac_mini_m2` (8-core CPU) and `mac_mini_m4` (10-core CPU), a project with 20 independent modules can saturate all cores simultaneously. For a project with 50+ modules, or where individual module builds take 5+ minutes, consider [Approach 3](#approach-3-multi-machine-coordinator) to distribute work across multiple VMs.
+{{</notebox>}}
+
+### Remote Gradle build cache
+
+The local build cache persists across builds on the same Codemagic workflow via `cache_paths`. For cross-run caching shared across all team members and all workflows — including local developer builds — configure a remote Gradle build cache backend.
+
+Gradle's remote build cache uses a simple HTTP protocol. Add the following to your `settings.gradle.kts`, reading the backend URL from an environment variable:
+
+{{< highlight kotlin "style=paraiso-dark">}}
+buildCache {
+    local { isEnabled = true }
+    remote(HttpBuildCache::class) {
+        url = uri(System.getenv("GRADLE_BUILD_CACHE_URL") ?: "")
+        isPush = System.getenv("CI") != null   // Only CI agents push to the cache
+        isEnabled = System.getenv("GRADLE_BUILD_CACHE_URL") != null
+    }
+}
+{{< /highlight >}}
+
+Set `GRADLE_BUILD_CACHE_URL` as an environment variable in your Codemagic environment group pointing at your cache backend. Any HTTP server implementing the Gradle build cache protocol works — [Hazel](https://github.com/gradle/hazel) is a popular open-source option. [Develocity](https://gradle.com/develocity/product/build-cache/) (formerly Gradle Enterprise) provides a managed remote cache with build analytics.
+
+> ⚠️ Verify before publishing: Confirm the Hazel link is current and that the Gradle HttpBuildCache API is unchanged in the latest Gradle version.
+
+---
+
+## Approach 2: Melos (Flutter)
+
+[Melos](https://melos.invertase.dev/) is the standard monorepo tool for Flutter and Dart projects. It is the Flutter equivalent of Turborepo: it runs commands across packages, executes independent packages in parallel, and supports change-aware filtering so you only process packages affected by the current commit.
+
+### Step 1: Install and configure Melos
+
+Add Melos as a dev dependency in the root `pubspec.yaml`:
+
+{{< highlight yaml "style=paraiso-dark">}}
+dev_dependencies:
+  melos: ^7.0.0
+{{< /highlight >}}
+
+Create `melos.yaml` at the root of your repository:
+
+{{< highlight yaml "style=paraiso-dark">}}
+name: my_flutter_app
+
+packages:
+  - packages/**
+  - apps/**
+
+command:
+  bootstrap:
+    usePubspecOverrides: true
+
+scripts:
+  # Run tests across all packages in parallel
+  test:
+    run: flutter test
+    exec:
+      concurrency: 4
+      failFast: true    # Stop all packages if any one fails
+
+  # Run Dart analysis across all packages in parallel
+  analyze:
+    run: dart analyze --fatal-infos
+    exec:
+      concurrency: 6
+
+  # Generate code in packages that need it (e.g. build_runner)
+  generate:
+    run: dart run build_runner build --delete-conflicting-outputs
+    exec:
+      concurrency: 4
+{{< /highlight >}}
+
+### Step 2: Configure codemagic.yaml
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  flutter-modular-build:
+    name: Flutter Modular Build
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: YOUR_BUNDLE_ID
+      android_signing:
+        - keystore_reference
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache        # Dart/Flutter package cache
+        - $CM_BUILD_DIR/.dart_tool  # Dart tooling cache
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Install Melos
+        script: dart pub global activate melos
+
+      - name: Bootstrap workspace
+        script: melos bootstrap
+
+      - name: Analyze changed packages
+        script: |
+          # On PR builds, compare against the target branch.
+          # On push builds, compare against origin/main.
+          BASE_REF="${CM_PULL_REQUEST_BASE_BRANCH:-origin/main}"
+          melos exec \
+            --diff="$BASE_REF...HEAD" \
+            --concurrency=6 \
+            -- dart analyze --fatal-infos
+
+      - name: Test changed packages
+        script: |
+          BASE_REF="${CM_PULL_REQUEST_BASE_BRANCH:-origin/main}"
+          melos exec \
+            --diff="$BASE_REF...HEAD" \
+            --concurrency=4 \
+            --dir-exists=test \
+            -- flutter test
+
+      - name: Set up iOS code signing
+        script: xcode-project use-profiles
+
+      - name: Build iOS
+        script: |
+          cd apps/flutter_app
+          flutter build ipa --release \
+            --export-options-plist=/Users/builder/export_options.plist
+
+      - name: Build Android
+        script: |
+          cd apps/flutter_app
+          flutter build appbundle --release
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - apps/flutter_app/build/app/outputs/bundle/**/*.aab
+{{< /highlight >}}
+
+{{<notebox>}}
+**Note:** The `--diff` flag compares the working tree against a git ref and includes only packages with changed files. It also includes packages that *depend* on a changed package — if `analytics_repository` changes and `user_repository` depends on it, both are included. This is Melos's equivalent of Nx's `affected` computation.
+{{</notebox>}}
+
+{{<notebox>}}
+💡 **Tip:** `melos exec` with `--diff` and `--concurrency` runs analysis and tests for changed packages simultaneously. On a `mac_mini_m4` with 10 cores, 10 packages can be analysed at once. For very large projects with dozens of packages where even parallel single-VM testing is too slow, see [Approach 3](#approach-3-multi-machine-coordinator).
 {{</notebox>}}
 
 ---
 
-## Approach 1: Coordinator workflow with REST API
+## Approach 3: Multi-machine coordinator
 
-This approach uses a dedicated `coordinator` workflow in `codemagic.yaml` that fans out to module workflows via the Codemagic REST API, polls each one until it finishes, collects artifact URLs, and triggers the host app build — all without any external tooling.
+This approach uses the Codemagic REST API to start multiple independent build workflows simultaneously, each on its own VM, and assembles the results when all complete.
 
-**Best for:** teams that want everything inside Codemagic with no external dependencies, or teams whose module builds span different platforms (Android, iOS, or both).
+It is the right choice when:
+- Your Gradle or Melos single-VM parallel builds are still too slow (typically 20+ modules with multi-minute individual build times)
+- You are building a KMP project where iOS framework compilation and Android builds should run on separate machines simultaneously
+- You need independently observable per-module build results for debugging or CI attribution
 
 ### How it works
 
-1. A push to your main branch triggers the `coordinator` workflow.
-2. The coordinator calls `POST /builds` for each module workflow simultaneously, capturing each returned `buildId`.
-3. It polls `GET /builds/:buildId` at a regular interval until every module build reaches a terminal status (`finished`, `failed`, `canceled`, or `timeout`).
-4. If all modules succeed, it extracts the artifact URL from each build's response and triggers the host app build via `POST /builds`, injecting the artifact URLs as environment variables.
-5. If any module fails, the coordinator exits with a non-zero code, failing the coordinator build and blocking the host app.
+1. A `coordinator` workflow triggers on a git push.
+2. It calls `POST /builds` for each module workflow simultaneously via the REST API.
+3. It polls each build until completion.
+4. If all module builds succeed, it triggers the host app build, injecting artifact URLs or status signals as environment variables.
+5. If any module fails, the coordinator exits immediately with a non-zero code.
 
-### Instance type
+### Configuring environment variables
 
-The examples below use `mac_mini_m2` for module builds. Codemagic's Mac mini M2 machines run macOS and have the full Android SDK, Xcode, and all mobile toolchains pre-installed, making them suitable for any platform — Android, iOS, Flutter, or React Native — without reconfiguration. If you are building Android-only modules, you can substitute `linux_x2` for any workflow that does not require Xcode. The coordinator workflow itself does nothing except run a Python script, so it always uses `linux_x2`.
+Add these to an environment variable group (for example, `orchestration_credentials`):
+
+| Variable | Required | Description |
+|---|---|---|
+| `CM_API_TOKEN` | Yes | Codemagic API token. Mark as **Secret**. |
+| `CM_APP_ID` | Yes | App ID of the repository containing the module workflows. |
+| `CM_TEAM_ID` | Yes | Your Codemagic team ID, from the URL at `https://codemagic.io/teams/<TEAM_ID>/`. |
 
 ### Step 1: Define module workflows
 
-Each module workflow is a standard build workflow. The only requirement is that its `id` — the key in `codemagic.yaml` — is stable, because the coordinator references it by name.
+Each module workflow is a standard build workflow. Its `id` must be stable because the coordinator references it by name. Add a `when: changeset` block so that a module workflow skips itself automatically if none of its source files changed — saving concurrency slots on incremental pushes.
 
-The three examples below illustrate common real-world variation between modules: a dedicated Android workflow, a dedicated iOS workflow, and a universal parameterised workflow that a single workflow definition can serve many different modules.
+The examples below show three realistic module types. Adjust build commands and artifact paths to match your project structure.
 
-Workflow-level `when` parameters (such as `changeset` or `condition`) are bypassed by Codemagic when a build is initiated manually or programmatically via the REST API (POST /builds). To achieve change-aware builds when using an API coordinator, you must place the `when: changeset` filter directly inside individual build steps (scripts).
-
-Under this configuration, the coordinator triggers all module workflows unconditionally. Each worker VM provisions, clones the repository, and checks the changeset rules at the specific step level. If no changes are detected within the tracked path, that build step is skipped. The worker workflow will then finish with a successful (finished) terminal state, but it will not produce an artifact. The coordinator script detects this absence of an artifact to deduce that a module was skipped.
-
-Each workflow's `when: changeset` block watches its own directory. Module A watches `modules/module-a/**`, Module B watches `modules/module-b/**`, and so on. If any file in that path changed, the build runs. If nothing changed, it skips.
-
-#### Module A — Android native (Kotlin)
+#### Android feature module
 
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
-  build-module-a:
-    name: Build Module A (Android)
+  build-feature-foryou:
+    name: Build feature:forYou
     instance_type: linux_x2
+    # Skip this build if nothing in this module changed since the last
+    # successful build. The build is still triggered and provisioned —
+    # it exits early with a 'skipped' status.
+    when:
+      changeset:
+        includes:
+          - 'feature/foryou/**'
+          - 'core/**'            # also rebuild if shared core modules changed
     environment:
       groups:
         - orchestration_credentials
-      android_signing:
-        - module_a_keystore   # reference name from Team Settings → Code signing identities
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
     scripts:
-      - name: Build release AAR
-        script: | 
-          # Codemagic has already placed the keystore on disk and exported
-          # CM_KEYSTORE_PATH, CM_KEYSTORE_PASSWORD, CM_KEY_ALIAS, CM_KEY_PASSWORD.
-          # Gradle reads these via signingConfigs.release in build.gradle — no flags needed.
-          ./gradlew :module-a:assembleRelease
-        when:
-          changeset:
-            includes:
-              - 'modules/module-a/**'
+      - name: Build and test feature:forYou
+        script: |
+          ./gradlew \
+            :feature:foryou:assembleRelease \
+            :feature:foryou:test \
+            --parallel \
+            --build-cache \
+            --no-daemon
     artifacts:
-      - modules/module-a/build/outputs/**/*.aar
+      - feature/foryou/build/outputs/**/*.aar
 {{< /highlight >}}
 
+#### KMP shared module (iOS + Android)
 
-#### Module B — iOS native (Swift)
-
-Module B is an iOS framework with a distinct signing configuration and an Xcode version requirement. Note the different instance configuration, signing setup, and artifact path.
+This workflow compiles the KMP shared module for both targets simultaneously on a macOS VM. The iOS XCFramework and Android AAR are produced in a single build and collected as artifacts, ready to be consumed by the platform-specific host app builds.
 
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
-  build-module-b:
-    name: Build Module B (iOS framework)
-    instance_type: mac_mini_m2
-    integrations:
-      app_store_connect: YOUR_API_KEY_NAME   # configured in Team Settings → Integrations
+  build-shared-module:
+    name: Build KMP shared module
+    instance_type: mac_mini_m2   # macOS required for Kotlin/Native iOS compilation
+    when:
+      changeset:
+        includes:
+          - 'shared/**'
     environment:
       groups:
         - orchestration_credentials
-      ios_signing:
-        distribution_type: development
-        bundle_identifier: io.codemagic.moduleB
-      vars:
-        XCODE_SCHEME: "ModuleB"
-      xcode: latest
-    
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
+        - ~/.konan              # Kotlin/Native compiler toolchain
     scripts:
-      - name: Set up code signing
-        script: xcode-project use-profiles
-    
-      - name: Build XCFramework
-        script: | 
-          xcodebuild archive                          \
-            -scheme "$XCODE_SCHEME"                   \
-            -destination "generic/platform=iOS"       \
-            -archivePath build/ModuleB-iOS.xcarchive  \
-            SKIP_INSTALL=NO                           \
-            BUILD_LIBRARY_FOR_DISTRIBUTION=YES
-        
-          xcodebuild -create-xcframework \
-            -framework build/ModuleB-iOS.xcarchive/Products/Library/Frameworks/ModuleB.framework \
-            -output build/ModuleB.xcframework
-        when:
-          changeset:
-            includes:
-              - 'modules/module-b/**'
-    
+      - name: Compile shared module for all targets
+        script: |
+          ./gradlew \
+            :shared:assembleRelease \
+            :shared:assembleMobileReleaseXCFramework \
+            --parallel \
+            --build-cache \
+            --no-daemon
     artifacts:
-      - build/ModuleB.xcframework/**
+      - shared/build/outputs/**/*.aar
+      - shared/build/XCFrameworks/**/*.xcframework
 {{< /highlight >}}
 
+#### Parameterised workflow (many identical modules)
 
-#### Module C — Universal parameterised workflow
-
-For teams with many structurally identical modules, maintaining a separate workflow definition for each one is impractical. A single parameterised workflow accepts `MODULE_NAME` and `MODULE_PATH` as environment variables, which the coordinator injects at trigger time via the REST API. One workflow definition serves any number of modules.
+For large projects with many feature modules that follow the same build pattern, one parameterised workflow can replace dozens of near-identical workflow definitions. The coordinator passes `FEATURE_MODULE` and `MODULE_PATH` at trigger time.
 
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
-  build-module-generic:
-    name: Build Module (parameterised)
-    instance_type: mac_mini_m2
+  build-feature-generic:
+    name: Build feature module (parameterised)
+    instance_type: linux_x2
+    when:
+      changeset:
+        # Watches all feature modules — more broad than per-module, but
+        # avoids needing a separate changeset config per module.
+        # For precise per-module filtering, use dedicated workflows instead.
+        includes:
+          - 'feature/**'
     environment:
       groups:
         - orchestration_credentials
-      android_signing:
-        - module_keystore_reference
       vars:
-        # These are overridden at trigger time by the coordinator script.
-        # Defaults here allow manual test runs from the Codemagic UI.
-        MODULE_NAME: "module-c"
-        MODULE_PATH: "modules/module-c"
+        # Defaults allow manual test runs from the UI.
+        # Coordinator overrides these at trigger time.
+        FEATURE_MODULE: "feature:search"
+        MODULE_PATH: "feature/search"
+    cache:
+      cache_paths:
+        - ~/.gradle/caches
+        - ~/.gradle/wrapper
     scripts:
-      - name: Build module
-        script: | 
-          echo "Building $MODULE_NAME from $MODULE_PATH"
-          ./gradlew :${MODULE_NAME}:assembleRelease
+      - name: Build and test module
+        script: |
+          ./gradlew \
+            :${FEATURE_MODULE}:assembleRelease \
+            :${FEATURE_MODULE}:test \
+            --parallel \
+            --build-cache \
+            --no-daemon
 
-          # Copy artifact to a fixed path so the artifacts glob below can find it
+          # Copy artifact to a fixed output path so the glob below can find it
           mkdir -p build/module-output
-          find "$MODULE_PATH/build/outputs" -name "*.aar" \
+          find "${MODULE_PATH}/build/outputs" -name "*.aar" \
             -exec cp {} build/module-output/ \;
-        when:
-          changeset:
-            includes:
-              - 'modules/**'
     artifacts:
       - build/module-output/*.aar
 {{< /highlight >}}
 
 {{<notebox>}}
-**Note:** The step-level `when: changeset` condition for the parameterised workflow watches the entire `modules/` directory since the specific path is only known at runtime. This means it will evaluate as changed if any module changes. For precise per-module changeset filtering, use dedicated workflows (as in Module A and Module B) rather than a parameterised one.
-{{</notebox>}}
-
-
-{{< spacer >}}
-
-{{<notebox>}}
-**Note:** When using a parameterised workflow, the coordinator passes `MODULE_NAME` and `MODULE_PATH` as `environment.variables` in each API call. The same `build-module-generic` workflow ID is reused for every generic module — each triggered build simply receives different variable values. See Step 2 for how this is handled in the coordinator script.
-{{</notebox>}}
-
-{{< spacer >}}
-
-{{<notebox>}}
-**Note:** The build scripts above are platform-specific examples. An Android module uses Gradle and produces an `.aar`; an iOS module uses `xcodebuild` and produces an `.xcframework` or `.framework`. Adjust the script and artifact glob to match your module's build system and output format.
+**Note:** A `skipped` build still provisions a VM, clones the repository, and evaluates the `changeset` condition before exiting. It does not prevent VM allocation — it exits early once Codemagic determines nothing relevant changed. The coordinator treats `skipped` as a success and moves on without collecting an artifact for that module.
 {{</notebox>}}
 
 ### Step 2: Write the coordinator script
@@ -251,33 +517,32 @@ Required environment variables:
 import os, sys, json, time, urllib.request, urllib.error
 
 # --- CONFIGURATION ---
-# Each entry is either:
-#   - A plain workflow ID string (uses no extra variables), or
-#   - A dict with 'workflow_id', 'env' (extra variables), and 'artifact_ext'
-#     for workflows that require runtime parameters or produce different artifact types.
+# Each entry is a dict with:
+#   workflow_id   - must match the key in codemagic.yaml exactly
+#   artifact_ext  - file extension of the artifact this workflow produces
+#   env           - (optional) extra variables passed at trigger time
 MODULE_BUILDS = [
-    # Module A: dedicated Android workflow, no extra parameters needed
     {
-        "workflow_id":    "build-module-a",
-        "artifact_ext":   ".aar",
+        "workflow_id":  "build-feature-foryou",
+        "artifact_ext": ".aar",
     },
-    # Module B: dedicated iOS workflow, no extra parameters needed
     {
-        "workflow_id":    "build-module-b",
-        "artifact_ext":   ".xcframework",
+        "workflow_id":  "build-shared-module",
+        "artifact_ext": ".xcframework",
     },
-    # Module C: generic parameterised workflow — pass module identity at runtime
+    # Parameterised workflow: same workflow_id, different runtime variables
     {
-        "workflow_id":    "build-module-generic",
-        "artifact_ext":   ".aar",
-        "env": {
-            "MODULE_NAME": "module-c",
-            "MODULE_PATH": "modules/module-c",
-        },
+        "workflow_id":  "build-feature-generic",
+        "artifact_ext": ".aar",
+        "env": {"FEATURE_MODULE": "feature:search", "MODULE_PATH": "feature/search"},
     },
-    # Add more modules here. For additional generic modules, duplicate the
-    # last entry and change MODULE_NAME / MODULE_PATH. The same
-    # build-module-generic workflow ID is reused each time.
+    {
+        "workflow_id":  "build-feature-generic",
+        "artifact_ext": ".aar",
+        "env": {"FEATURE_MODULE": "feature:trending", "MODULE_PATH": "feature/trending"},
+    },
+    # Add more modules here. For additional parameterised modules, duplicate
+    # the last entry and change FEATURE_MODULE / MODULE_PATH.
 ]
 
 HOST_WORKFLOW_ID  = "build-host-app"
@@ -320,9 +585,11 @@ def trigger_build(app_id, workflow_id, branch, token, extra_env=None):
     print(f"  Triggered {workflow_id} → {build_id}")
     return build_id
 
-def get_build(build_id, token):
-    url = f"{API_BASE}/builds/{build_id}"
-    return api_request("GET", url, token=token) # Returns the single build dictionary directly
+def get_build(build_id, team_id, token):
+    url    = f"{API_V3_BASE}/teams/{team_id}/builds?id={build_id}"
+    result = api_request("GET", url, token=token)
+    builds = result.get("data", [])
+    return builds[0] if builds else {"status": "initializing", "artifacts": []}
 
 def wait_for_builds(build_ids, team_id, token):
     """Poll until all builds reach a terminal status. Abort on any failure."""
@@ -363,7 +630,7 @@ def main():
 
     # FAN OUT: trigger all module builds simultaneously
     print(f"\n=== Fanning out to {len(MODULE_BUILDS)} module build(s) on '{branch}' ===")
-    triggered = []  # list of (build_id, module_config)
+    triggered = []
     for module in MODULE_BUILDS:
         wf_id    = module["workflow_id"]
         extra    = module.get("env")
@@ -375,24 +642,20 @@ def main():
     build_id_map = {build_id: module for build_id, module in triggered}
     results      = wait_for_builds(list(build_id_map.keys()), team_id, token)
 
-    # COLLECT artifacts — one URL per module, keyed by workflow ID.
-    # If a step-level changeset condition was skipped, no artifact is generated.
+    # COLLECT artifacts — skipped builds produce no artifact and are silently skipped
     print("\n=== Collecting artifact URLs ===")
     artifact_env = {}
     for build_id, result in results.items():
         module = build_id_map[build_id]
         wf_id  = module["workflow_id"]
-        
+        if result.get("status") == "skipped":
+            print(f"  {wf_id} was skipped (no changes detected) — no artifact")
+            continue
         ext = module.get("artifact_ext", ".aar")
         url = extract_artifact_url(result, ext)
-        
         if not url:
-            # Because the API build status returns "finished" even if internal steps skip,
-            # a successful build without an artifact signals that the module had no source changes.
-            print(f"  {wf_id} produced no {ext} artifact — assuming step skipped (no changes)")
-            continue
-            
-        # Derive a clean env var name, e.g. "build-module-a" → "MODULE_A_ARTIFACT_URL"
+            print(f"ERROR: No {ext} artifact found for {wf_id} (build {build_id})")
+            sys.exit(1)
         key = wf_id.upper().replace("-", "_").replace("BUILD_", "") + "_ARTIFACT_URL"
         artifact_env[key] = url
         print(f"  {key} = {url[:60]}...")
@@ -411,12 +674,12 @@ if __name__ == "__main__":
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
   # --- COORDINATOR ---
-  # Triggered by git push. Runs no builds itself — orchestrates everything via API.
-  # Uses linux_x2 because it only runs a Python script; no mobile toolchain needed.
+  # Triggered by git push. Runs no builds itself — orchestrates via API.
+  # Linux is sufficient: the coordinator only runs a Python script.
   coordinator:
     name: Coordinator (fan-out / fan-in)
     instance_type: linux_x2
-    max_build_duration: 120   # Must exceed the longest expected full-run time
+    max_build_duration: 180   # Must exceed the longest expected full-run time
     environment:
       groups:
         - orchestration_credentials   # CM_API_TOKEN, CM_APP_ID, CM_TEAM_ID
@@ -431,368 +694,100 @@ workflows:
       - name: Run fan-out / fan-in orchestration
         script: python3 ci/orchestrate.py
 
-  # --- HOST APP ---
+  # --- HOST APP (Android) ---
   # API-triggered only — no triggering block.
-  # Receives module artifact URLs as environment variables from the coordinator.
+  # Receives module artifact URLs as environment variables.
   build-host-app:
     name: Build Host App
-    instance_type: mac_mini_m2
-    max_build_duration: 120
+    instance_type: linux_x2
+    max_build_duration: 60
     environment:
       groups:
         - orchestration_credentials
+      android_signing:
+        - keystore_reference
       vars:
-        # Defaults allow manual test runs; coordinator overrides these at runtime
-        MODULE_A_ARTIFACT_URL: ""
-        MODULE_B_ARTIFACT_URL: ""
-        MODULE_GENERIC_ARTIFACT_URL: ""
+        # Defaults allow manual test runs. Coordinator overrides at runtime.
+        FEATURE_FORYOU_ARTIFACT_URL: ""
+        SHARED_MODULE_ARTIFACT_URL: ""
+        FEATURE_GENERIC_ARTIFACT_URL: ""
     scripts:
       - name: Download module artifacts
-        script: | 
+        script: |
           mkdir -p artifacts/modules
-          for VAR in MODULE_A_ARTIFACT_URL MODULE_B_ARTIFACT_URL MODULE_GENERIC_ARTIFACT_URL; do
-            URL="${!VAR}" 
-            [ -z "$URL" ] && echo "WARNING: $VAR is empty, skipping" && continue
+          for VAR in \
+            FEATURE_FORYOU_ARTIFACT_URL \
+            SHARED_MODULE_ARTIFACT_URL \
+            FEATURE_GENERIC_ARTIFACT_URL; do
+            URL="${!VAR}"
+            [ -z "$URL" ] && echo "INFO: $VAR is empty — skipping" && continue
             FILENAME=$(basename "$URL" | cut -d'?' -f1)
             echo "Downloading $FILENAME..."
             curl -fsSL "$URL" -o "artifacts/modules/$FILENAME"
           done
 
-      - name: Assemble host app
-        script: | 
-          ./gradlew :host-app:assembleRelease \
-            -PmoduleAarDir=artifacts/modules
+      - name: Build host app with pre-built module artifacts
+        script: |
+          # Point Gradle at the local Maven repo containing the pre-built AARs.
+          # Your build.gradle should reference localModules as a repository.
+          cp artifacts/modules/*.aar localModules/
+          ./gradlew :app:bundleRelease \
+            --build-cache \
+            --no-daemon
 
     artifacts:
-      - host-app/build/outputs/**/*.aab
-      - host-app/build/outputs/**/*.apk
+      - app/build/outputs/bundle/**/*.aab
 {{< /highlight >}}
 
 {{<notebox>}}
-**Note:** The `short_lived_download_url` returned by the v3 API expires after a limited period. If your host app build may be delayed — for example, due to concurrency queuing — upload module artifacts to a stable external store (S3, Artifactory, or Nexus) in each module workflow and pass a stable URL or version identifier to the host build instead.
-{{</notebox>}}
+**Note:** The `short_lived_download_url` returned by the v3 API expires after a limited window.
 
----
-
-## Approach 2: Nx Cloud Distributed Task Execution
-
-If your monorepo uses [Nx](https://nx.dev/), you can replace the coordinator script and manual polling entirely with [Nx Cloud's Distributed Task Execution (DTE)](https://nx.dev/docs/features/ci-features/distribute-task-execution). Nx Cloud acts as a task coordinator: it receives the full task graph from the main job, holds tasks in a server-side queue, and dispatches them to agent VMs as they come online — respecting dependency order automatically.
-
-**Best for:** JS/TypeScript monorepos (React Native, hybrid apps, or mobile teams with Node-based tooling) that need change-aware builds — only building modules affected by a given commit — combined with cross-machine parallelism.
-
-### How it works
-
-1. A push triggers the `nx-coordinator` workflow. The coordinator immediately fans out to N agent workflows via the Codemagic REST API.
-2. All VMs check out the repository and install dependencies in parallel.
-3. Each agent VM calls `npx nx-cloud start-agent`, which registers it with Nx Cloud and enters a polling loop waiting for task assignments.
-4. The coordinator VM calls `npx nx-cloud start-ci-run` and then `npx nx affected --target=build`. Nx sends the full task graph to Nx Cloud.
-5. Nx Cloud dispatches tasks to agents greedily, respecting dependency order. An agent that connects after tasks have already started picks up whatever remains in the queue — late-arriving agents are fully supported.
-6. When all tasks complete, Nx Cloud streams results and artifacts back to the coordinator VM, which calls `npx nx-cloud complete-ci-run`.
-
-The coordinator VM never executes build tasks itself. It triggers the agents, submits the task graph, and blocks until Nx Cloud reports the run complete.
-
-### Key properties of Nx Cloud task scheduling
-
-**Tasks queue server-side.** The coordinator can call `start-ci-run` before any agent has connected. Tasks wait in the Nx Cloud queue until an agent claims them.
-
-**Late agents receive remaining work.** If agent VMs have a slow cold start, they will pick up whichever tasks have not yet been claimed when they connect. Distribution improves progressively as agents come online.
-
-**Dependency order is enforced automatically.** If module C depends on module B, Nx Cloud will not assign the module C build to any agent until module B's build is confirmed complete and its outputs are available in the remote cache.
-
-**No hardcoded module list.** Unlike the REST API coordinator, Nx computes the affected project list from the commit diff at runtime. Add a new module to your repo and it is automatically included in the next affected run — no changes to `codemagic.yaml` required.
-
-### Connecting agents to the correct run: NX_CI_EXECUTION_ID
-
-Nx Cloud uses the `NX_CI_EXECUTION_ID` environment variable to group the coordinator and all agent VMs into a single CI pipeline execution. You must set it explicitly and pass it to every agent workflow you trigger via the REST API.
-
-Use `CM_BUILD_ID` (Codemagic's unique identifier for the current build) as the execution ID. It is guaranteed unique per run and available automatically as a built-in environment variable.
-
-### Step 1: Install Nx and connect to Nx Cloud
-
-Nx and `nx-cloud` are npm packages. Add them as dev dependencies — they install as part of your normal `npm ci` step. No system-level installation is required.
-
-{{< highlight json "style=paraiso-dark">}}
-// package.json (root of your monorepo)
-{
-  "devDependencies": {
-    "nx": "^20.0.0",
-    "nx-cloud": "latest"
-  }
-}
-{{< /highlight >}}
-
-Connect your workspace to Nx Cloud by running `npx nx connect` locally and following the prompts. This writes your `NX_CLOUD_ACCESS_TOKEN` into `nx.json`. Store the token as a secret environment variable in Codemagic rather than committing it to source control.
-
-### Step 2: Define all workflows in codemagic.yaml
-
-The coordinator triggers agent builds with three `curl` calls directly in a script step — no external script file needed. Each call passes `NX_CI_EXECUTION_ID` (set to `CM_BUILD_ID`) so Nx Cloud can group all VMs into the same run. After triggering the agents the coordinator runs the Nx commands, which submit the task graph to Nx Cloud and block until all tasks complete.
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  # --- COORDINATOR ---
-  # Triggered by git push. Starts agent VMs via the REST API, then submits
-  # the task graph to Nx Cloud. Does not execute any build tasks itself.
-  # Uses linux_x2 — no mobile toolchain needed for orchestration.
-  nx-coordinator:
-    name: Nx Cloud Coordinator
-    instance_type: linux_x2
-    max_build_duration: 120
-    environment:
-      groups:
-        - orchestration_credentials   # CM_API_TOKEN, CM_APP_ID
-        - nx_cloud                    # NX_CLOUD_ACCESS_TOKEN
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: true
-    scripts:
-      - name: Install dependencies
-        script: npm ci
-
-      - name: Start Nx Cloud agent VMs
-        script: | 
-          # Trigger the agent workflow 3 times via the Codemagic REST API.
-          # Each agent receives NX_CI_EXECUTION_ID so Nx Cloud can group
-          # all four VMs (this coordinator + 3 agents) into one pipeline run.
-          # jq is pre-installed on all Codemagic instances.
-          for i in 1 2 3; do
-            curl -fsSL -X POST https://api.codemagic.io/builds \
-              -H "Content-Type: application/json" \
-              -H "x-auth-token: $CM_API_TOKEN" \
-              --data "$(jq -n \
-                --arg appId  "$CM_APP_ID" \
-                --arg branch "$CM_BRANCH" \
-                --arg execId "$CM_BUILD_ID" \
-                --arg token  "$NX_CLOUD_ACCESS_TOKEN" \
-                --arg agent  "agent-$i" \
-                '{
-                  appId: $appId,
-                  workflowId: "nx-agent",
-                  branch: $branch,
-                  environment: {
-                    variables: {
-                      NX_CI_EXECUTION_ID:    $execId,
-                      NX_CLOUD_ACCESS_TOKEN: $token,
-                      NX_BRANCH:             $branch,
-                      NX_AGENT_NAME:         $agent
-                    }
-                  }
-                }')"
-          done
-
-      - name: Register CI run and submit task graph to Nx Cloud
-        script: | 
-          # Set the same execution ID that was passed to the agents above.
-          # This is what Nx Cloud uses to group all VMs into one run.
-          export NX_CI_EXECUTION_ID="$CM_BUILD_ID"
-
-          # Tell Nx Cloud we are using manual DTE (we manage our own agent VMs).
-          npx nx-cloud start-ci-run --distribute-on="manual"
-
-          # Submit the affected task graph. Nx Cloud distributes tasks to agents.
-          # The coordinator blocks here until all tasks complete.
-          npx nx affected \
-            --target=build \
-            --base=origin/main \
-            --head=HEAD \
-            --parallel=2
-
-      - name: Complete CI run
-        script: | 
-          export NX_CI_EXECUTION_ID="$CM_BUILD_ID"
-          npx nx-cloud complete-ci-run
-        # Always runs — releases agents cleanly even if a previous step fails
-        ignore_failure: true
-
-  # --- NX CLOUD AGENT ---
-  # API-triggered only — no triggering block.
-  # Checks out the repo, installs dependencies, then waits for Nx Cloud to
-  # assign tasks. NX_CI_EXECUTION_ID is injected at trigger time by the coordinator.
-  # Uses mac_mini_m2 so agents can execute both Android and iOS build tasks.
-  nx-agent:
-    name: Nx Cloud Agent
-    instance_type: mac_mini_m2
-    max_build_duration: 120
-    environment:
-      groups:
-        - nx_cloud          # NX_CLOUD_ACCESS_TOKEN (fallback; coordinator also injects it)
-      vars:
-        NX_CI_EXECUTION_ID: ""    # Overridden at trigger time by the coordinator
-        NX_AGENT_NAME: "agent"    # Overridden per-agent by the coordinator
-    cache:
-      cache_paths:
-        - node_modules        # Warm cache drastically reduces agent cold-start time
-        - ~/.nx/cache         # Nx local computation cache
-    scripts:
-      - name: Install dependencies
-        script: npm ci
-
-      - name: Wait for Nx Cloud task assignments
-        script: | 
-          # This command blocks until Nx Cloud sends a stop signal,
-          # which happens automatically when the coordinator's run completes.
-          npx nx-cloud start-agent
-{{< /highlight >}}
-
-{{<notebox>}}
-**Note:** Agent VMs must check out the repository and install dependencies before calling `start-agent` — Nx Cloud sends task *assignments*, not source code. Warm `node_modules` caching is important for fast agent startup. Enable it via `cache_paths` as shown above.
-{{</notebox>}}
-
-{{< spacer >}}
-
-{{<notebox>}}
-💡 **Tip:** For cross-build result caching (so a module that built cleanly in a previous run produces an instant cache hit the next time), configure Nx Cloud's remote cache. Tasks that hit the remote cache are replayed instantly on the agent — no compilation needed — which can make the DTE approach dramatically faster on incremental runs.
-{{</notebox>}}
-
----
-
-## Approach 3: Monorepo build tool on a single VM (Nx or Turborepo)
-
-If your goal is faster builds through **change-aware execution** — only building modules affected by a given commit — rather than distributing work across multiple machines, Nx and Turborepo can achieve this on a single Codemagic VM without any REST API calls or external services.
-
-**Best for:** JS/TypeScript monorepos where individual module builds are fast enough that a single powerful VM (`mac_mini_m2`, `mac_mini_m4`, `linux_x2`, or `linux_x4`) provides acceptable total build time, and the main benefit sought is skipping unchanged modules.
-
-This approach is the simplest to set up. Both tools are npm packages that install as part of `npm ci`.
-
-### Nx on a single VM
-
-Nx computes which projects are affected by the current commit, then runs their build tasks in parallel across CPUs respecting dependency order.
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  nx-affected:
-    name: Nx Affected Build (single VM)
-    instance_type: mac_mini_m2
-    max_build_duration: 120
-    environment:
-      groups:
-        - nx_cloud          # NX_CLOUD_ACCESS_TOKEN — optional, enables remote cache
-    cache:
-      cache_paths:
-        - node_modules
-        - ~/.nx/cache
-    triggering:
-      events:
-        - push
-        - pull_request
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: true
-    scripts:
-      - name: Install dependencies
-        script: npm ci
-
-      - name: Build affected modules
-        script: | 
-          # CM_PULL_REQUEST_BASE_BRANCH is set by Codemagic on PR builds.
-          # Fall back to origin/main for push builds.
-          BASE_REF="${CM_PULL_REQUEST_BASE_BRANCH:-origin/main}"
-
-          npx nx affected \
-            --target=build \
-            --base="$BASE_REF" \
-            --head=HEAD \
-            --parallel=4 \
-            --output-style=stream
-
-      - name: Assemble host app
-        script: npx nx run host-app:assemble
-
-    artifacts:
-      - host-app/dist/**/*.aab
-      - host-app/dist/**/*.apk
-{{< /highlight >}}
-
-### Turborepo on a single VM
-
-Turborepo takes a similar approach with a simpler configuration model. The `--affected` flag (added in Turborepo 2.x) runs only packages changed since the last commit and all packages that depend on them.
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  turbo-build:
-    name: Turborepo Build (single VM)
-    instance_type: mac_mini_m2
-    max_build_duration: 120
-    environment:
-      vars:
-        # Vercel remote cache credentials — optional, enables cross-build caching.
-        # Remove if using local cache only.
-        TURBO_TOKEN: $TURBO_TOKEN
-        TURBO_TEAM: $TURBO_TEAM
-    cache:
-      cache_paths:
-        - node_modules
-        - .turbo
-    triggering:
-      events:
-        - push
-        - pull_request
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: true
-    scripts:
-      - name: Install dependencies
-        script: npm ci
-
-      - name: Build changed packages and their dependents
-        script: npx turbo run build --affected
-
-      - name: Assemble host app
-        script: npx turbo run assemble --filter=host-app
-
-    artifacts:
-      - host-app/dist/**/*.aab
-      - host-app/dist/**/*.apk
-{{< /highlight >}}
-
-{{<notebox>}}
-**Note:** Both Nx and Turborepo run all parallel tasks on a single VM. The available parallelism is bounded by the VM's CPU count. If individual module builds take significant time, Approach 2 (Nx Cloud DTE) will produce a shorter total wall-clock time by distributing work across multiple machines.
+⚠️ Verify before publishing: Confirm the exact expiry window of `short_lived_download_url` and add it here. For pipelines where the host app build may be delayed by concurrency queuing, publish module artifacts to a stable store (S3, Artifactory, Nexus) in the module workflow and pass a stable URL to the host build instead.
 {{</notebox>}}
 
 ---
 
 ## Choosing an approach
 
-| | **Approach 1: REST API coordinator** | **Approach 2: Nx Cloud DTE** | **Approach 3: Single VM (Nx / Turbo)** |
+**Start with Approach 1 or 2.** For most teams, enabling Gradle `--parallel` and the build cache on a single VM provides a 30–60% build time reduction immediately, with no external services and no coordination complexity. Add `cache_paths` for `~/.gradle/caches` and Gradle handles the rest.
+
+**Move to Approach 3 when:**
+- Single-VM parallel builds are still too slow — typically when individual module builds take 5+ minutes and you have 15+ modules
+- You are building KMP and want iOS framework compilation (macOS) and Android module builds (Linux) to run simultaneously on separate machines
+- You need per-module build status visibility for CI attribution across large multi-team projects
+
+For KMP specifically, Approach 3 provides a strong argument for Codemagic even beyond speed: iOS framework compilation via Kotlin/Native requires macOS and Xcode. Codemagic's Apple Silicon Mac mini VMs (M2 and M4) are the natural home for this workload.
+
+| | Approach 1: Gradle | Approach 2: Melos | Approach 3: Multi-machine |
 |---|---|---|---|
-| **Each module on its own machine** | ✅ | ✅ | ❌ |
-| **Change-aware (skip unaffected modules)** | ⚠️ (via step-level `changeset`) | ✅ | ✅ |
-| **Cross-build result caching** | ❌ | ✅ (Nx Cloud) | ✅ (Nx Cloud / Vercel) |
-| **Dependency ordering between tasks** | Manual (script) | ✅ Automatic | ✅ Automatic |
-| **Requires JS/Node monorepo tooling** | ❌ | ✅ | ✅ |
-| **External service required** | ❌ | ✅ (Nx Cloud) | ❌ |
-| **Works with any platform (Android, iOS, etc.)** | ✅ | ✅ (with plugins) | ⚠️ (JS/TS focus) |
-| **Setup complexity** | Medium | Medium | Low |
-| **Best for** | Any stack, max control | Large JS monorepos, incremental builds | Smaller graphs, fast modules |
+| **Framework** | Android, KMP | Flutter | Any |
+| **Machines used** | 1 | 1 | N (one per module group) |
+| **External services needed** | None (or optional remote cache) | None | None |
+| **Setup complexity** | Low | Low | Medium |
+| **Per-module build visibility** | ❌ | ❌ | ✅ |
+| **iOS + Android in parallel** | ⚠️ (sequential on one machine) | ⚠️ (sequential on one machine) | ✅ |
+| **Scales to 50+ modules** | ⚠️ (CPU-bound) | ⚠️ (CPU-bound) | ✅ |
 
 ---
 
 ## Handling failures
 
-**A module build fails (Approach 1).** If a module compilation contains syntax errors, the step fails, the worker exits non-zero, and the coordinator cancels the run without triggering the host app. If a module contains no file changes, its script step skips, the worker build reaches a "finished" state cleanly without artifacts, and the coordinator passes an empty URL string to the host app build. The host app's download script safely logs a warning and skips downloading that specific module.
+**A module build fails (Approach 3).** The coordinator exits non-zero immediately. The host app build is never triggered. Add a Slack or email notification in the coordinator workflow's `publishing` section to alert the relevant team.
 
-**An agent fails to start (Approach 2).** Nx Cloud will assign that agent's pending tasks to remaining live agents. If all agents fail to connect before the coordinator's `max_build_duration` is reached, the coordinator build times out. Monitor agent startup times via the Nx Cloud dashboard.
+**The coordinator times out.** Set `max_build_duration` on the coordinator generously — it must cover the full time from triggering module builds to the host build being dispatched, not just the coordinator script's own execution time.
 
-**Artifact URL expires before the host build uses it (Approach 1).** The `short_lived_download_url` from the v3 API has a limited validity window. For production pipelines, publish module artifacts to a stable external store (S3, Artifactory) in the module workflow's publishing step, and pass a stable URL to the host build instead.
-
-**The coordinator times out.** Set `max_build_duration` on the coordinator workflow generously — it must cover the full time from triggering module builds to the host build being dispatched, not just the coordinator script's own execution time.
+**An artifact URL expires (Approach 3).** The `short_lived_download_url` has a limited validity window. For production pipelines, publish module artifacts to a stable external store in each module workflow's `publishing` step and pass a stable URL to the host build instead.
 
 ---
 
 ## Further reading
 
+- [Starting builds automatically — changeset conditions](https://docs.codemagic.io/yaml-running-builds/starting-builds-automatically/)
 - [Codemagic REST API — Builds](https://docs.codemagic.io/rest-api/builds/)
-- [Codemagic REST API — Artifacts](https://docs.codemagic.io/rest-api/artifacts/)
-- [Starting builds automatically](https://docs.codemagic.io/yaml-running-builds/starting-builds-automatically/)
-- [Monorepo support in Codemagic](https://docs.codemagic.io/partials/monorepo-apps/)
 - [Environment variable groups](https://docs.codemagic.io/yaml-basic-configuration/configuring-environment-variables/)
-- [Nx — mental model (project graph, task graph, affected, caching)](https://nx.dev/docs/concepts/mental-model)
-- [Nx Cloud — Distributed Task Execution](https://nx.dev/docs/features/ci-features/distribute-task-execution)
-- [Nx Cloud — Manual DTE setup](https://nx.dev/docs/guides/nx-cloud/manual-dte)
-- [Turborepo — task pipelines and caching](https://turbo.build/repo/docs/crafting-your-repository/caching)
-- [Turborepo — filtering by changed packages](https://turbo.build/repo/docs/crafting-your-repository/running-tasks#using-filters)
+- [Dependency caching](https://docs.codemagic.io/knowledge-codemagic/caching/)
+- [Monorepo support in Codemagic](https://docs.codemagic.io/partials/monorepo-apps/)
+- [Google: Now in Android — multi-module reference project](https://github.com/android/nowinandroid)
+- [Melos documentation](https://melos.invertase.dev/)
+- [Gradle Build Cache](https://docs.gradle.org/current/userguide/build_cache.html)
+- [Gradle parallel project execution](https://docs.gradle.org/current/userguide/multi_project_configuration_and_execution.html#parallel_execution)
