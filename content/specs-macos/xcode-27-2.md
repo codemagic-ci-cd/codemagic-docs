@@ -1,7 +1,7 @@
 ---
-title: Xcode 27.2.x
+title: Xcode 27.2.x (default)
 aliases:
-
+- /specs/versions-macos/
 weight: 86
 ---
 
@@ -24,7 +24,7 @@ Mac Studio M4 Max available on request.
 
 ## Xcode versions
 
-- 27.2 (27B52) `/Applications/Xcode-27.2.app`
+- 27.2 (27B52) `/Applications/Xcode-27.2.app`, also selected when specifying `latest` in Xcode version settings
 
 ### Runtimes and Devices
 
