@@ -56,8 +56,8 @@ triggering:
     - pending
 {{< /highlight >}}
 
-- **pending** - the build is waiting in the queue and has not been assigned a build machine yet.
-- **running** - the build has been assigned a build machine or is already running. A build counts as running from the moment a machine is assigned to it, a few seconds before its status changes from queued to preparing.
+- **pending** - the build has not been assigned a build machine yet. Its status is `initializing`, `waiting` or `queued`.
+- **running** - the build has been assigned a build machine or is already running. A machine is assigned a few seconds before the build leaves the build queue, so a build may already count as running while its status is still `queued`.
 
 `cancel_phases` applies only when `cancel_previous_builds` is `true`, and defaults to both phases. Listing only `running` is possible but rarely useful: it cancels builds that have already started, while older queued builds are kept and run before the newest one.
 
@@ -106,8 +106,8 @@ triggering:
       include: false
     - pattern: included-tag
       include: true
-  cancel_previous_builds: false  # Set to `true` to automatically cancel outdated webhook builds
-  cancel_phases:                 # Optional, which outdated builds to cancel (default: both)
+  cancel_previous_builds: false  # Set to `true` to automatically cancel outdated webhook builds, both pending and running
+  cancel_phases:                 # Optional, restricts which outdated builds are cancelled; omit to cancel both
     - pending                    # Builds waiting in the queue for a build machine
     - running                    # Builds already assigned a build machine
 {{< /highlight >}}

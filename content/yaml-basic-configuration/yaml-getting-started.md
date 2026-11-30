@@ -382,8 +382,8 @@ triggering:
       include: false
     - pattern: included-tag
       include: true
-  cancel_previous_builds: false  # Set to `true` to automatically cancel outdated webhook builds
-  cancel_phases:                 # Optional, which outdated builds to cancel (default: both)
+  cancel_previous_builds: false  # Set to `true` to automatically cancel outdated webhook builds, both pending and running
+  cancel_phases:                 # Optional, restricts which outdated builds are cancelled; omit to cancel both
     - pending                    # Builds waiting in the queue for a build machine
     - running                    # Builds already assigned a build machine
 {{< /highlight >}}
