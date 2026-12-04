@@ -213,6 +213,8 @@ menu:
         - identifier: rn-codepush
           name: React Native CodePush (Legacy)
           weight: 9
+          params:
+              preference: 'yaml'
 
         - identifier: troubleshooting
           name: Troubleshooting
