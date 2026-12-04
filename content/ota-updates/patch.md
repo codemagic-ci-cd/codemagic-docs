@@ -8,7 +8,7 @@ weight: 1
 
 **Codemagic Patch** sends JavaScript and asset updates to installed React Native and Capacitor apps without a store release. You can run the server yourself, or Codemagic can host it.
 
-Setup, SDK wiring, and the full command list are in the [Patch documentation](https://patch.codemagic.io/docs/).
+The [Patch documentation](https://patch.codemagic.io/docs/) has the full setup and command list. For a React Native app, the short path is below.
 
 ## What you get
 
@@ -19,7 +19,7 @@ Setup, SDK wiring, and the full command list are in the [Patch documentation](ht
 
 Projects that already use CodePush stay on [CodePush (Legacy)](/ota-updates/codepush/).
 
-## Use cmpatch
+## Get started
 
 Install the CLI:
 
@@ -27,10 +27,20 @@ Install the CLI:
 npm install -g @codemagic/patch-cli
 {{< /highlight >}}
 
-Sign in. This opens a browser to approve access:
+From the app root, create the apps and deployments and wire the SDK:
 
 {{< highlight shell "style=paraiso-dark">}}
-cmpatch login
+cmpatch init
 {{< /highlight >}}
 
-`cmpatch --help` lists the commands in the version you installed. For Capacitor, install guidance and `cmpatch-capacitor` are in the [Patch documentation](https://patch.codemagic.io/docs/).
+`init` connects to the server (or installs one), signs you in, and creates or selects one app per platform. Each app gets `Staging` and `Production` deployments. It writes `codemagic-patch.config.json`, then wires the SDK into the project.
+
+If the project is already linked, or setup stopped halfway, run wire on its own:
+
+{{< highlight shell "style=paraiso-dark">}}
+cmpatch wire
+{{< /highlight >}}
+
+`wire` installs the package, writes each platform's deployment key and server URLs, and connects native bundle loading. It shows the plan before it edits the project.
+
+Manual setup, Expo prebuild, and the rest of the flags are in [Native setup](https://patch.codemagic.io/docs/setup/native-setup). Capacitor uses `cmpatch-capacitor`, which has no `init` or `wire`. That setup is in the [Patch documentation](https://patch.codemagic.io/docs/).
