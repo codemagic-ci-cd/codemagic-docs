@@ -36,13 +36,16 @@ Add `e2e/e2e.config.ts` with one target per platform and the app's bundle ID (iO
 import type { E2EConfig } from 'e2e';
 import { mobile } from '@e2e-dev/mobile';
 
-const app = { bundleId: 'com.example.myapp' };
+// Use each target's own identifier: the iOS bundle ID and the Android
+// application ID are often different strings for the same app.
+const iosApp = { bundleId: 'com.example.myapp' };
+const androidApp = { bundleId: 'com.example.myapp' };
 
 export default {
   targets: [
     // CI passes the UDID of the simulator it booted.
-    { name: 'ios', engine: mobile({ platform: 'ios', device: process.env.E2E_IOS_DEVICE }), app },
-    { name: 'android', engine: mobile({ platform: 'android' }), app },
+    { name: 'ios', engine: mobile({ platform: 'ios', device: process.env.E2E_IOS_DEVICE }), app: iosApp },
+    { name: 'android', engine: mobile({ platform: 'android' }), app: androidApp },
   ],
   workers: 1,
 } satisfies E2EConfig;
@@ -253,7 +256,7 @@ Some details worth knowing:
 - With `CI` set, which Codemagic does, e2e retries a failed test once and reads the replay cache without writing to it.
 
 {{<notebox>}}
-**Xcode 27.** Xcode 27 requires an iOS deployment target of 15.0 or later. It also lists the simulator Flutter framework as `x86_64 arm64`, while Flutter 3.44 expects `arm64 x86_64`, which fails the build. If you hit this, raise `IPHONEOS_DEPLOYMENT_TARGET` and add `ARCHS[sdk=iphonesimulator*] = arm64` to `ios/Flutter/Debug.xcconfig`. The second setting suits Apple Silicon Macs only. Or pin an earlier Xcode version in the workflow.
+**Xcode 27.** Xcode 27 needs an iOS deployment target of 15.0 or later, and it lists the simulator Flutter framework as `x86_64 arm64` while Flutter 3.44 expects `arm64 x86_64`, which fails the build. This is a one-time fix in the Flutter project, not something to change in the workflow: raise `IPHONEOS_DEPLOYMENT_TARGET` to 15.0 and add `ARCHS[sdk=iphonesimulator*] = arm64` to `ios/Flutter/Debug.xcconfig` (the second setting suits Apple Silicon Macs only). The sample repository already has both, so its `xcode: latest` workflow builds as shown.
 {{</notebox>}}
 
 ### Android
@@ -313,7 +316,7 @@ workflows:
       # and bundle id, so no keychain scripts are needed.
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: io.codemagic.samples.beanline # use your own
+        bundle_identifier: com.example.myapp # use your own
     # The App Store Connect API key you added under Team settings > Developer Portal.
     integrations:
       app_store_connect: YOUR_APP_STORE_CONNECT_KEY_NAME
