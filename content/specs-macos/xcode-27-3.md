@@ -20,11 +20,11 @@ Mac Studio M4 Max available on request.
 
 - System version `macOS 27.2.1 (26B131)`
 - Kernel version `Darwin 27.2.0`
-- Disk `294GB (Free Space: 147GB)`
+- Disk `294GB (Free Space: 148GB)`
 
 ## Xcode versions
 
-- 27.3 (27C5035i) `/Applications/Xcode-27.3.app`, also selected when specifying `edge` in Xcode version settings
+- 27.3 (27C47) `/Applications/Xcode-27.3.app`, also selected when specifying `edge` in Xcode version settings
 
 ### Runtimes and Devices
 
@@ -244,21 +244,21 @@ Android emulators are unavailable on Apple silicon machines due to the Apple Vir
 ## Other pre-installed tools
 
 - appium `2.19.0`
-- aws `2.43.1`
-- azure-cli `2.94.0`
+- aws `2.43.4`
+- azure-cli `2.94.1`
 - carthage `0.40.0`
 - cocoapods `1.17.0`
 - cordova `12.0.0`
 - curl `8.7.1`
 - ew-cli `1.6.1`
 - fastlane `2.242.0`
-- firebase `15.37.0`
+- firebase `15.38.1`
 - gem `4.1.1`
-- gh `2.106.0`
+- gh `2.106.1`
 - git `2.56.1`
 - Google Cloud SDK `502.0.0`
 - gsutil `5.31`
-- homebrew `7.0.19`
+- homebrew `7.0.20`
 - ionic `7.2.1`
 - jq `1.8.2`
 - ktlint `1.8.0`
