@@ -100,36 +100,38 @@ Google Play requires an Android App Bundle (`.aab`) for new apps. If you need an
 {{< highlight yaml "style=paraiso-dark">}}
   environment:
     vars:
-      XCODE_WORKSPACE: "platforms/ios/YOUR_APP.xcworkspace"
-      XCODE_SCHEME: "YOUR_SCHEME"
+      XCODE_PROJECT: "ios/App/App.xcodeproj" # Swift Package Manager projects (default since Capacitor 8)
+      # XCODE_WORKSPACE: "ios/App/App.xcworkspace" # CocoaPods projects only
+      XCODE_SCHEME: "App" # the scheme Capacitor creates
+    node: 24
+    xcode: latest
   scripts:
     - name: Install npm dependencies for Ionic Capacitor project
       script: | 
-        npm install
-    - name: Cocoapods installation
-        script: | 
-          cd ios/App && pod install
-    - name: Compile web code to 'dist' folder
+        npm ci
+    - name: Build the web app into webDir
       script: npm run build
     - name: Update dependencies and copy web assets to native project
       script: | 
         # if you don't need to update native dependencies, use this:
-        # npx cap copy
+        # npx cap copy ios
         #
-        # to update native dependencies, use this command:
-        npx cap sync
+        # to update native dependencies, use this command
+        # (it also runs pod install in CocoaPods projects):
+        npx cap sync ios
     - name: Set up code signing settings on Xcode project
       script: | 
-        xcode-project use-profiles
+        xcode-project use-profiles --project "$XCODE_PROJECT"
     - name: Build ipa for distribution
       script: | 
-          cd ios/App
-          xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"
-    artifacts:
-      - ios/App/build/ios/ipa/App.ipa
-      - /tmp/xcodebuild_logs/*.log
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+        # CocoaPods projects: replace --project "$XCODE_PROJECT" with --workspace "$XCODE_WORKSPACE"
+        xcode-project build-ipa \
+          --project "$XCODE_PROJECT" \
+          --scheme "$XCODE_SCHEME"
+  artifacts:
+    - build/ios/ipa/*.ipa
+    - /tmp/xcodebuild_logs/*.log
+    - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
 {{< /highlight >}}
 {{< /tab >}}
 {{< /tabpane >}}
@@ -232,6 +234,7 @@ workflows:
   ios-workflow:
     name: iOS Workflow
     max_build_duration: 120
+    instance_type: mac_mini_m2
     integrations:
       app_store_connect: codemagic
     environment:
@@ -240,27 +243,24 @@ workflows:
         bundle_identifier: io.codemagic.ionicsample
       vars:
         APP_STORE_APPLE_ID: 1555555551
-        XCODE_WORKSPACE: "platforms/ios/YOUR_APP.xcworkspace"
-        XCODE_SCHEME: "YOUR_SCHEME"
+        XCODE_PROJECT: "ios/App/App.xcodeproj" # Swift Package Manager projects (default since Capacitor 8)
+        # XCODE_WORKSPACE: "ios/App/App.xcworkspace" # CocoaPods projects only
+        XCODE_SCHEME: "App"
+      node: 24 # Capacitor 9 requires Node.js 24 or newer
+      xcode: latest # Capacitor 9 requires Xcode 27 or newer
     scripts:
       - name: Install npm dependencies for Ionic Capacitor project
         script: | 
-          npm install
-      - name: Cocoapods installation
-        script: | 
-          cd ios/App && pod install
-      - name: Compile web code to 'dist' folder
+          npm ci
+      - name: Build the web app into webDir
         script: npm run build
       - name: Update dependencies and copy web assets to native project
         script: | 
-          # if you don't need to update native dependencies, use this:
-          # npx cap copy
-          #
-          # to update native dependencies, use this command:
-          npx cap sync
+          # also runs pod install in CocoaPods projects
+          npx cap sync ios
       - name: Set up code signing settings on Xcode project
         script: | 
-          xcode-project use-profiles
+          xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Increment build number
         script: | 
           cd $CM_BUILD_DIR/ios/App
@@ -268,14 +268,13 @@ workflows:
           agvtool new-version -all $(($LATEST_BUILD_NUMBER + 1))
       - name: Build ipa for distribution
         script: | 
-          cd $CM_BUILD_DIR/ios/App
+          # CocoaPods projects: replace --project "$XCODE_PROJECT" with --workspace "$XCODE_WORKSPACE"
           xcode-project build-ipa \
-            --workspace "$XCODE_WORKSPACE" \
+            --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME"
     artifacts:
-      - ios/App/build/ios/ipa/App.ipa
+      - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
       - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
     publishing:
       email:
