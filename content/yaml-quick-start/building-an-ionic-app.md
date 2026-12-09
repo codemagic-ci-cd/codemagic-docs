@@ -11,6 +11,33 @@ This guide will illustrate all of the necessary steps to successfully build and 
 
 You can find a complete project showcasing these steps in our [Sample projects repository](https://github.com/codemagic-ci-cd/codemagic-sample-projects/tree/main/ionic/ionic-capacitor-demo-project).
 
+## Before you start
+
+A Capacitor app has two parts: your web app, which your build command (for example `npm run build`) writes to a folder, and the native projects in `ios/` and `android/`, which load that folder at runtime. The workflows on this page expect the following.
+
+**`capacitor.config.ts` (or `capacitor.config.json`) in the repository root.** Its `webDir` must point to the folder your build command writes to, because `npx cap sync` copies that folder into the native projects. Ionic Angular projects usually use `www`; Ionic React, Ionic Vue and other Vite-based projects usually use `dist`. If your web build writes somewhere else, change `webDir`, not the workflow.
+
+**The `ios/` and `android/` folders committed to the repository.** Capacitor creates them once with `npx cap add ios` and `npx cap add android`, and you then edit and commit them like any other source code. If you don't commit them, add a step that creates them before `npx cap sync`, for example `[ -d android ] || npx cap add android`. Anything you would normally change inside those folders, such as app icons, `Info.plist` usage descriptions or Gradle settings, then has to be applied by a script on every build.
+
+**The iOS dependency manager your project uses.** Since Capacitor 8, new iOS projects use Swift Package Manager. They contain `ios/App/App.xcodeproj` and no `.xcworkspace`. Projects that use CocoaPods contain `ios/App/App.xcworkspace` and a `Podfile`. The examples on this page use the Swift Package Manager layout and show the CocoaPods alternative in comments. You don't need a separate `pod install` step in either case, because `npx cap sync` runs it for CocoaPods projects.
+
+**Tool versions that match your Capacitor version.** Set them in the `environment` section of each workflow instead of relying on the build machine defaults, which change over time. Capacitor 9 needs the following:
+
+| **Tool** | **Capacitor 9 requirement** | **Build machine default** |
+|----------|-----------------------------|---------------------------|
+| Node.js | 24 or newer | 22 on Linux, newer on macOS |
+| Java (Android builds) | 21 | 17 |
+| Xcode (iOS builds) | 27 or newer | `latest` |
+
+{{< highlight yaml "style=paraiso-dark">}}
+    environment:
+      node: 24        # the Capacitor 9 CLI exits on older Node.js versions
+      java: 21        # Android only: Capacitor 9 compiles with Java 21
+      xcode: latest   # iOS only: pin a version such as 27.2 for reproducible builds
+{{< /highlight >}}
+
+For other Capacitor versions, see the [Capacitor upgrade guides](https://capacitorjs.com/docs/updating/9-0). See [Linux](../specs-linux/ubuntu-24.04/) and [macOS](../specs/versions-macos/) build machine specifications for the installed versions.
+
 ## Adding the app to Codemagic
 {{< include "/partials/quickstart/add-app-to-codemagic.md" >}}
 ## Creating codemagic.yaml
