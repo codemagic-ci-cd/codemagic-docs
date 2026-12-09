@@ -66,12 +66,7 @@ plugins { ... }
 
 android {
     ...
-    val appVersionCode = (System.getenv()["NEW_BUILD_NUMBER"] ?: "1")?.toInt()
-    defaultConfig {
-        ...
-        versionCode = appVersionCode
-        ...
-    }
+    defaultConfig { ... }
     signingConfigs {
         create("release") {
             if (System.getenv()["CI"].toBoolean()) { // CI=true is exported by Codemagic
