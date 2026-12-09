@@ -36,14 +36,14 @@ In this step you can also define the build artifacts you are interested in. Thes
 {{< tabpane >}}
 {{< tab header="Android" >}}
 {{< highlight yaml "style=paraiso-dark">}}
+  environment:
+    node: 22
+    java: 21
   scripts:
-    - name: Install npm dependencies and update Cordova version
+    - name: Install npm dependencies and Cordova CLI
       script: | 
-        npm install
-        npm ci # equivalent of npm install for CI systems.
-               # Requires package-lock.json or npm-shrinkwrap.json to be present
-        cvm install 9.0.0
-        cvm use 9.0.0 
+        npm ci # requires package-lock.json or npm-shrinkwrap.json
+        npm install -g cordova # not preinstalled on Linux build machines
     - name: Setup Cordova Android platform
       script: | 
         ionic cordova platform remove android --nosave
@@ -51,25 +51,19 @@ In this step you can also define the build artifacts you are interested in. Thes
           --confirm \
           --no-interactive \
           --noresources 
-    - name: Build Android Cordova App
+    - name: Build web assets
+      script: ionic build --prod
+    - name: Build and sign Android App Bundle
       script: | 
-        ionic cordova build android \
-          --release \
-          --no-interactive \
-          --prod \
-          --device
-    - name: Sign APK
-      script: | 
-        APK_PATH=$(find platforms/android/app/build/outputs/apk/release -name "*.apk" | head -1)
-        jarsigner \
-          -sigalg SHA1withRSA \
-          -digestalg SHA1 \
-          -keystore $CM_KEYSTORE_PATH \
-          -storepass $CM_KEYSTORE_PASSWORD \
-          -keypass $CM_KEY_PASSWORD \
-          $APK_PATH $CM_KEY_ALIAS         
+        # cordova-android 10 and later build an .aab for release builds
+        cordova build android --release -- \
+          --packageType=bundle \
+          --keystore="$CM_KEYSTORE_PATH" \
+          --storePassword="$CM_KEYSTORE_PASSWORD" \
+          --alias="$CM_KEY_ALIAS" \
+          --password="$CM_KEY_PASSWORD"
   artifacts:
-    - platforms/android/app/build/outputs/**/*.apk
+    - platforms/android/app/build/outputs/**/*.aab
 {{< /highlight >}}
 {{< /tab >}}
 
@@ -77,34 +71,21 @@ In this step you can also define the build artifacts you are interested in. Thes
 {{< tab header="iOS" >}}
 {{< highlight yaml "style=paraiso-dark">}}
   environment:
-    vars:
-      XCODE_WORKSPACE: "platforms/ios/YOUR_APP.xcworkspace"
-      XCODE_SCHEME: "YOUR_SCHEME"
+    node: 22
+    xcode: latest
   scripts:
-    - name: Install npm dependencies and update Cordova version
+    - name: Install npm dependencies
       script: | 
-        npm install
-        npm ci # equivalent of npm install for CI systems.
-               # Requires package-lock.json or npm-shrinkwrap.json to be present
-        cvm install 9.0.0
-        cvm use 9.0.0
-    -  name: Setup Cordova iOS platform
-       script: | 
-         ionic cordova platform remove ios --nosave
-         ionic cordova platform add ios \
-           --confirm \
-           --no-interactive \
-           --noresources
-    - name: Cocoapods installation
-        script: | 
-          cd platforms/ios && pod install
-    - name: Update dependencies and copy web assets to native project
+        npm ci # requires package-lock.json or npm-shrinkwrap.json
+    - name: Setup Cordova iOS platform
       script: | 
-        # if you don't need to update native dependencies, use this:
-        # npx cap copy
-        #
-        # to update native dependencies, use this command:
-        npx cap sync
+        ionic cordova platform remove ios --nosave
+        ionic cordova platform add ios \
+          --confirm \
+          --no-interactive \
+          --noresources
+    - name: Build web assets
+      script: ionic build --prod
     - name: Set up code signing settings on Xcode project
       script: | 
         xcode-project use-profiles
@@ -113,26 +94,25 @@ In this step you can also define the build artifacts you are interested in. Thes
         package_type=$(defaults read ~/export_options.plist method)
         identity=$(defaults read ~/export_options.plist signingCertificate)
         team=$(defaults read ~/export_options.plist teamID)
-        profile=$(find '/Users/builder/Library/MobileDevice/Provisioning Profiles' -name "*.mobileprovision")
+        profile=$(find "$HOME/Library/MobileDevice/Provisioning Profiles" -name "*.mobileprovision" | head -1)
         profile_uuid=$(grep UUID -A1 -a "$profile" | grep -io "[-A-F0-9]\{36\}")
 
         cat <<EOF > build.json
-          {
-            "ios": {
-              "release": {
-                "codeSignIdentity": "$identity",
-                "developmentTeam": "$team",
-                "packageType": "$package_type",
-                "provisioningProfile": "$profile_uuid"
-              }
+        {
+          "ios": {
+            "release": {
+              "codeSignIdentity": "$identity",
+              "developmentTeam": "$team",
+              "packageType": "$package_type",
+              "provisioningProfile": "$profile_uuid"
             }
-          }EOF
-        cordova build ios --release --device --buildConfig='build.json'
-    artifacts:
-      - build/ios/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+          }
+        }
+        EOF
+        cordova build ios --release --device --buildConfig=build.json
+  artifacts:
+    - platforms/ios/build/Release-iphoneos/*.ipa
+    - /tmp/xcodebuild_logs/*.log
 {{< /highlight >}}
 {{< /tab >}}
 {{< /tabpane >}}
@@ -143,7 +123,7 @@ In this step you can also define the build artifacts you are interested in. Thes
 
 
 ## Conclusion
-Having followed all of the above steps, you now have a working `codemagic.yaml` file that allows you to build, code sign, automatically version and publish your project using Codemagic CI/CD.
+Having followed all of the above steps, you now have a working `codemagic.yaml` file that allows you to build, code sign and publish your project using Codemagic CI/CD.
 Save your work, commit the changes to the repository, open the app in the Codemagic UI and start the build to see it in action.
 
 Your final `codemagic.yaml` file should look something like this:
@@ -156,23 +136,21 @@ workflows:
   android-workflow:
     name: Ionic Cordova Android Workflow
     max_build_duration: 120
+    instance_type: mac_mini_m2
     environment:
       android_signing:
         - keystore_reference
       groups:
-        - google_play
+        - google_play # contains GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
       vars:
         PACKAGE_NAME: "io.codemagic.ionicsample"
-        GOOGLE_PLAY_TRACK: alpha
-      node: latest
+      node: 22
+      java: 21
     scripts:
-      - name: Install npm dependencies and update Cordova version
+      - name: Install npm dependencies and Cordova CLI
         script: | 
-          npm install
-          npm ci # equivalent of npm install for CI systems.
-            # Requires package-lock.json or npm-shrinkwrap.json to be present
-          cvm install 9.0.0
-          cvm use 9.0.0 
+          npm ci # requires package-lock.json or npm-shrinkwrap.json
+          npm install -g cordova # not preinstalled on Linux build machines
       - name: Setup Cordova Android platform
         script: | 
           ionic cordova platform remove android --nosave
@@ -180,25 +158,18 @@ workflows:
             --confirm \
             --no-interactive \
             --noresources 
-      - name: Build Android Cordova App
+      - name: Build web assets
+        script: ionic build --prod
+      - name: Build and sign Android App Bundle
         script: | 
-          ionic cordova build android \
-            --release \
-            --no-interactive \
-            --prod \
-            --device
-    - name: Sign APK
-      script: | 
-        APK_PATH=$(find platforms/android/app/build/outputs/apk/release -name "*.apk" | head -1)
-        jarsigner \
-          -sigalg SHA1withRSA \
-          -digestalg SHA1 \
-          -keystore $CM_KEYSTORE_PATH \
-          -storepass $CM_KEYSTORE_PASSWORD \
-          -keypass $CM_KEY_PASSWORD \
-          $APK_PATH $CM_KEY_ALIAS         
+          cordova build android --release -- \
+            --packageType=bundle \
+            --keystore="$CM_KEYSTORE_PATH" \
+            --storePassword="$CM_KEYSTORE_PASSWORD" \
+            --alias="$CM_KEY_ALIAS" \
+            --password="$CM_KEY_PASSWORD"
     artifacts:
-      - platforms/android/app/build/outputs/**/*.apk
+      - platforms/android/app/build/outputs/**/*.aab
     publishing:
       email:
         recipients:
@@ -220,30 +191,28 @@ workflows:
   ios-workflow:
     name: iOS Workflow
     max_build_duration: 120
+    instance_type: mac_mini_m2
     integrations:
       app_store_connect: codemagic
     environment:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: io.codemagic.ionicsample
+      node: 22
+      xcode: latest
     scripts:
-      - name: Install npm dependencies and update Cordova version
+      - name: Install npm dependencies
         script: | 
-          npm install
-          npm ci # equivalent of npm install for CI systems.
-            # Requires package-lock.json or npm-shrinkwrap.json to be present
-          cvm install 9.0.0
-          cvm use 9.0.0
-          npm install -g ionic
-          ionic info  
-      -  name: Setup Cordova iOS platform
-         script: | 
-           ionic cordova platform remove ios --nosave
-           ionic cordova platform add ios \
-             --confirm \
-             --no-interactive \
-             --noresources \
-             --save
+          npm ci # requires package-lock.json or npm-shrinkwrap.json
+      - name: Setup Cordova iOS platform
+        script: | 
+          ionic cordova platform remove ios --nosave
+          ionic cordova platform add ios \
+            --confirm \
+            --no-interactive \
+            --noresources
+      - name: Build web assets
+        script: ionic build --prod
       - name: Set up code signing settings on Xcode project
         script: | 
           xcode-project use-profiles
@@ -252,7 +221,7 @@ workflows:
           package_type=$(defaults read ~/export_options.plist method)
           identity=$(defaults read ~/export_options.plist signingCertificate)
           team=$(defaults read ~/export_options.plist teamID)
-          profile=$(find '/Users/builder/Library/MobileDevice/Provisioning Profiles' -name "*.mobileprovision")
+          profile=$(find "$HOME/Library/MobileDevice/Provisioning Profiles" -name "*.mobileprovision" | head -1)
           profile_uuid=$(grep UUID -A1 -a "$profile" | grep -io "[-A-F0-9]\{36\}")
 
           cat <<EOF > build.json
@@ -265,11 +234,12 @@ workflows:
                 "provisioningProfile": "$profile_uuid"
               }
             }
-          }EOF
-          cordova build ios --release --device --buildConfig='build.json'
+          }
+          EOF
+          cordova build ios --release --device --buildConfig=build.json
     artifacts:
-      - /Users/builder/clone/platforms/ios/build/device/*.ipa
-      - /tmp/xcodebuild_logs/*.log 
+      - platforms/ios/build/Release-iphoneos/*.ipa
+      - /tmp/xcodebuild_logs/*.log
     publishing:
       email:
         recipients:
