@@ -65,29 +65,34 @@ In this step you can also define the build artifacts you are interested in. Thes
 {{< tabpane >}}
 {{< tab header="Android" >}}
 {{< highlight yaml "style=paraiso-dark">}}
+  environment:
+    node: 24
+    java: 21
   scripts:
     - name: Set up local.properties
       script: | 
         echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
     - name: Install npm dependencies for Ionic Capacitor project
       script: | 
-        npm install
-    - name: Compile web code to 'dist' folder
+        npm ci # requires package-lock.json; use npm install if you don't commit one
+    - name: Build the web app into webDir
       script: npm run build
     - name: Update dependencies and copy web assets to native project
       script: | 
         # if you don't need to update native dependencies, use this:
-        # npx cap copy
+        # npx cap copy android
         #
         # to update native dependencies, use this command:
-        npx cap sync
-    - name: Build Android release
+        npx cap sync android
+    - name: Build Android App Bundle
       script: | 
         cd android
-        ./gradlew assembleRelease
+        ./gradlew bundleRelease
   artifacts:
-    - android/app/build/outputs/**/*.apk
+    - android/app/build/outputs/**/*.aab
 {{< /highlight >}}
+
+Google Play requires an Android App Bundle (`.aab`) for new apps. If you need an APK for direct installs instead, run `./gradlew assembleRelease` and collect `android/app/build/outputs/**/*.apk`.
 {{< /tab >}}
 
 
@@ -165,35 +170,32 @@ workflows:
   android-workflow:
     name: Ionic Capacitor Android Workflow
     max_build_duration: 120
+    instance_type: mac_mini_m2
     environment:
       android_signing:
         - keystore_reference
       groups:
-        - google_play
+        - google_play # contains GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
       vars:
         PACKAGE_NAME: "io.codemagic.ionicsample"
-        GOOGLE_PLAY_TRACK: alpha
-      node: latest
+      node: 24 # Capacitor 9 requires Node.js 24 or newer
+      java: 21 # Capacitor 9 compiles with Java 21
     scripts:
       - name: Set up local.properties
         script: | 
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
       - name: Install npm dependencies for Ionic Capacitor project
         script: | 
-          npm install
-      - name: Compile web code to 'dist' folder
+          npm ci
+      - name: Build the web app into webDir
         script: npm run build
       - name: Update dependencies and copy web assets to native project
         script: | 
-          # if you don't need to update native dependencies, use this:
-          # npx cap copy
-          #
-          # to update native dependencies, use this command:
-          npx cap sync
-      - name: Build Android release
+          npx cap sync android
+      - name: Build Android App Bundle
         script: | 
           LATEST_GOOGLE_PLAY_BUILD_NUMBER=$(google-play get-latest-build-number --package-name "$PACKAGE_NAME")
-          if [ -z $LATEST_GOOGLE_PLAY_BUILD_NUMBER ]; then
+          if [ -z "$LATEST_GOOGLE_PLAY_BUILD_NUMBER" ]; then
             # fallback in case no build number was found from Google Play.
             # Alternatively, you can `exit 1` to fail the build
             # BUILD_NUMBER is a Codemagic built-in variable tracking the number
@@ -207,7 +209,8 @@ workflows:
             -PversionCode=$UPDATED_BUILD_NUMBER \
             -PversionName=1.0.$UPDATED_BUILD_NUMBER
     artifacts:
-      - android/app/build/outputs/**/*.apk
+      - android/app/build/outputs/**/*.aab
+      - android/app/build/outputs/**/mapping.txt # R8 is on by default in Capacitor 9 release builds
     publishing:
       email:
         recipients:
