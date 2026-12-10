@@ -25,48 +25,27 @@ Follow these steps to configure access to Capawesome Cloud:
       - capawesome_credentials
 {{< /highlight >}}
 
-## Install the Capawesome Cloud CLI
-
-In order to deploy live updates to Capawesome Cloud, you need to install the Capawesome Cloud CLI:
-
-{{< highlight yaml "style=paraiso-dark">}}
-  scripts:
-    - name: Install Capawesome Cloud CLI
-      script: | 
-        npm install @capawesome/cli
-{{< /highlight >}}
-
-After that, you need to log in to Capawesome Cloud using the token you generated:
-
-{{< highlight yaml "style=paraiso-dark">}}
-  scripts:
-    - name: Log in to Capawesome Cloud
-      script: | 
-        npx capawesome login --token $CAPAWESOME_TOKEN
-{{< /highlight >}}
-
 ## Deploy a Live Update to Capawesome Cloud
 
-Now you can deploy a live update to Capawesome Cloud:
+The Capawesome Cloud CLI reads the token from the `CAPAWESOME_TOKEN` environment variable, so you don't need a separate login step. Build your web app first, then upload the output folder:
 
 {{< highlight yaml "style=paraiso-dark">}}
   scripts:
+    - name: Install npm dependencies
+      script: npm ci
+    - name: Build the web app
+      script: npm run build
     - name: Deploy to Capawesome Cloud
       script: | 
-        npx capawesome apps:bundles:create --appId <app-id> --path <path-to-bundle>
+        npx @capawesome/cli@4 apps:liveupdates:upload \
+          --app-id <app-id> \
+          --path <path-to-bundle> \
+          --channel <channel-name> \
+          --yes
 {{< /highlight >}}
 
-Make sure to replace `<app-id>` with the ID of your app on Capawesome Cloud and `<path-to-bundle>` with the path to the bundle you want to upload (e.g. `www`).
+Make sure to replace `<app-id>` with the ID of your app on Capawesome Cloud and `<path-to-bundle>` with the folder your web build writes to (your Capacitor `webDir`, e.g. `www` or `dist`).
 
-We recommend that you also specify a [Channel](https://capawesome.io/cloud/live-updates/channels/) when uploading the bundle:
-
-{{< highlight yaml "style=paraiso-dark">}}
-  scripts:
-    - name: Deploy to Capawesome Cloud
-      script: | 
-        npx capawesome apps:bundles:create --appId <app-id> --path <path-to-bundle> --channel <channel-name>
-{{< /highlight >}}
-
-This way you can easily restrict live updates to specific versions of your app and prevent incompatible updates.
+The [Channel](https://capawesome.io/cloud/live-updates/channels/) lets you restrict live updates to specific versions of your app and prevent incompatible updates. You can also limit a bundle to a range of native versions with options such as `--android-min` and `--ios-min`.
 
 The Capawesome Cloud CLI then automatically creates a zip archive of the bundle and uploads it to the Capawesome Cloud where it becomes immediately available for download.
