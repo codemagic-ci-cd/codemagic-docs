@@ -40,10 +40,11 @@ In this step you can also define the build artifacts you are interested in. Thes
     node: 22
     java: 21
   scripts:
-    - name: Install npm dependencies and Cordova CLI
+    - name: Install npm dependencies and the Cordova and Ionic CLIs
       script: | 
         npm ci # requires package-lock.json or npm-shrinkwrap.json
-        npm install -g cordova # not preinstalled on Linux build machines
+        # the ionic cordova commands call the Cordova CLI, so install both
+        npm install -g cordova @ionic/cli
     - name: Setup Cordova Android platform
       script: | 
         ionic cordova platform remove android --nosave
@@ -51,17 +52,29 @@ In this step you can also define the build artifacts you are interested in. Thes
           --confirm \
           --no-interactive \
           --noresources 
-    - name: Build web assets
-      script: ionic build --prod
     - name: Build and sign Android App Bundle
       script: | 
-        # cordova-android 10 and later build an .aab for release builds
-        cordova build android --release -- \
-          --packageType=bundle \
-          --keystore="$CM_KEYSTORE_PATH" \
-          --storePassword="$CM_KEYSTORE_PASSWORD" \
-          --alias="$CM_KEY_ALIAS" \
-          --password="$CM_KEY_PASSWORD"
+        # signing settings for cordova-android, taken from android_signing
+        cat <<EOF > build.json
+        {
+          "android": {
+            "release": {
+              "keystore": "$CM_KEYSTORE_PATH",
+              "storePassword": "$CM_KEYSTORE_PASSWORD",
+              "alias": "$CM_KEY_ALIAS",
+              "password": "$CM_KEY_PASSWORD",
+              "packageType": "bundle"
+            }
+          }
+        }
+        EOF
+        # ionic cordova build runs the Angular build that adds cordova.js
+        # to index.html, then cordova build
+        ionic cordova build android \
+          --release \
+          --prod \
+          --no-interactive \
+          --buildConfig=build.json
   artifacts:
     - platforms/android/app/build/outputs/**/*.aab
 {{< /highlight >}}
@@ -74,9 +87,11 @@ In this step you can also define the build artifacts you are interested in. Thes
     node: 22
     xcode: latest
   scripts:
-    - name: Install npm dependencies
+    - name: Install npm dependencies and the Cordova and Ionic CLIs
       script: | 
         npm ci # requires package-lock.json or npm-shrinkwrap.json
+        # the ionic cordova commands call the Cordova CLI, so install both
+        npm install -g cordova @ionic/cli
     - name: Setup Cordova iOS platform
       script: | 
         ionic cordova platform remove ios --nosave
@@ -84,8 +99,6 @@ In this step you can also define the build artifacts you are interested in. Thes
           --confirm \
           --no-interactive \
           --noresources
-    - name: Build web assets
-      script: ionic build --prod
     - name: Set up code signing settings on Xcode project
       script: | 
         xcode-project use-profiles
@@ -109,7 +122,14 @@ In this step you can also define the build artifacts you are interested in. Thes
           }
         }
         EOF
-        cordova build ios --release --device --buildConfig=build.json
+        # ionic cordova build runs the Angular build that adds cordova.js
+        # to index.html, then cordova build
+        ionic cordova build ios \
+          --release \
+          --device \
+          --prod \
+          --no-interactive \
+          --buildConfig=build.json
   artifacts:
     - platforms/ios/build/Release-iphoneos/*.ipa
     - /tmp/xcodebuild_logs/*.log
@@ -147,10 +167,11 @@ workflows:
       node: 22
       java: 21
     scripts:
-      - name: Install npm dependencies and Cordova CLI
+      - name: Install npm dependencies and the Cordova and Ionic CLIs
         script: | 
           npm ci # requires package-lock.json or npm-shrinkwrap.json
-          npm install -g cordova # not preinstalled on Linux build machines
+          # the ionic cordova commands call the Cordova CLI, so install both
+          npm install -g cordova @ionic/cli
       - name: Setup Cordova Android platform
         script: | 
           ionic cordova platform remove android --nosave
@@ -158,16 +179,29 @@ workflows:
             --confirm \
             --no-interactive \
             --noresources 
-      - name: Build web assets
-        script: ionic build --prod
       - name: Build and sign Android App Bundle
         script: | 
-          cordova build android --release -- \
-            --packageType=bundle \
-            --keystore="$CM_KEYSTORE_PATH" \
-            --storePassword="$CM_KEYSTORE_PASSWORD" \
-            --alias="$CM_KEY_ALIAS" \
-            --password="$CM_KEY_PASSWORD"
+          # signing settings for cordova-android, taken from android_signing
+          cat <<EOF > build.json
+          {
+            "android": {
+              "release": {
+                "keystore": "$CM_KEYSTORE_PATH",
+                "storePassword": "$CM_KEYSTORE_PASSWORD",
+                "alias": "$CM_KEY_ALIAS",
+                "password": "$CM_KEY_PASSWORD",
+                "packageType": "bundle"
+              }
+            }
+          }
+          EOF
+          # ionic cordova build runs the Angular build that adds cordova.js
+          # to index.html, then cordova build
+          ionic cordova build android \
+            --release \
+            --prod \
+            --no-interactive \
+            --buildConfig=build.json
     artifacts:
       - platforms/android/app/build/outputs/**/*.aab
     publishing:
@@ -201,9 +235,11 @@ workflows:
       node: 22
       xcode: latest
     scripts:
-      - name: Install npm dependencies
+      - name: Install npm dependencies and the Cordova and Ionic CLIs
         script: | 
           npm ci # requires package-lock.json or npm-shrinkwrap.json
+          # the ionic cordova commands call the Cordova CLI, so install both
+          npm install -g cordova @ionic/cli
       - name: Setup Cordova iOS platform
         script: | 
           ionic cordova platform remove ios --nosave
@@ -211,8 +247,6 @@ workflows:
             --confirm \
             --no-interactive \
             --noresources
-      - name: Build web assets
-        script: ionic build --prod
       - name: Set up code signing settings on Xcode project
         script: | 
           xcode-project use-profiles
@@ -236,7 +270,14 @@ workflows:
             }
           }
           EOF
-          cordova build ios --release --device --buildConfig=build.json
+          # ionic cordova build runs the Angular build that adds cordova.js
+          # to index.html, then cordova build
+          ionic cordova build ios \
+            --release \
+            --device \
+            --prod \
+            --no-interactive \
+            --buildConfig=build.json
     artifacts:
       - platforms/ios/build/Release-iphoneos/*.ipa
       - /tmp/xcodebuild_logs/*.log
