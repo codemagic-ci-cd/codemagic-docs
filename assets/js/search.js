@@ -172,7 +172,7 @@ const getResultHtml = (algoliaResultList, query) => {
     const preference = window.localStorage.getItem('preferred-configuration') ?? 'yaml'
     const filteredResults = algoliaResultList.filter((result) => {
         if (preference === 'yaml') return !result.uri.startsWith('/flutter')
-        if (preference === 'flutter') return !result.uri.startsWith('/yaml') && !result.uri.startsWith('/rn-codepush')
+        if (preference === 'flutter') return !result.uri.startsWith('/yaml') && !result.uri.startsWith('/ota-updates') && !result.uri.startsWith('/rn-codepush')
         return true
     })
 

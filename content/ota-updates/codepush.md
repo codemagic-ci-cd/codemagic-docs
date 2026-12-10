@@ -22,12 +22,12 @@ aliases:
 ---
 
 {{<notebox>}}
-**Note:** CodePush is being sunset on March 31st 2027. Use [Codemagic Patch](/ota-updates/patch/) our improved over-the-air update tool for React Native and Capacitor.
+**Note:** CodePush is being sunset. Use [Codemagic Patch](/ota-updates/patch/), our improved over-the-air update tool for React Native and Capacitor.
 {{</notebox>}}
 
 This page is for projects that already run CodePush. Publish, promote, and roll back from the CLI, on a machine or in CI. The Codemagic UI does not publish updates.
 
-Examples use `MyApp-Android` and `MyApp-iOS`. Replace them with your app names. The platform argument for `release-react` is `android` or `ios`.
+Examples use `MyApp-Android` and `MyApp-iOS`. Replace them with your app names. For React Native, the platform argument for `release-react` is `android` or `ios`. Capacitor releases are [below](#capacitor).
 
 ## Access keys
 
@@ -126,7 +126,7 @@ This needs `adb` and a single connected device. On iOS, `code-push debug` only r
 
 ## Release from CI
 
-Store `CODEPUSH_TOKEN` as a secret environment variable.
+Store `CODEPUSH_ACCESS_KEY` as a secret environment variable.
 
 {{< highlight yaml "style=paraiso-dark">}}
 scripts:
@@ -136,7 +136,7 @@ scripts:
 
   - name: Release CodePush update
     script: |
-      code-push login "https://codepush.pro" --accessKey $CODEPUSH_TOKEN
+      code-push login "https://codepush.pro" --accessKey $CODEPUSH_ACCESS_KEY
       code-push release-react MyApp-Android android
 {{< /highlight >}}
 
@@ -276,7 +276,7 @@ override func bundleURL() -> URL? {
 
 ### Android
 
-These steps are for React Native 0.76 and above.
+These steps are for React Native 0.76 to 0.81.
 
 At the end of `android/app/build.gradle`:
 
@@ -332,3 +332,38 @@ code-push release-react <app_name> <platform_ios_or_android>
 {{< /highlight >}}
 
 Add `-d <deployment_name>` to target another deployment.
+
+## Capacitor
+
+Access keys, deployment history, rollouts, promote, and rollback work the same way as above. The release command and the app config do not.
+
+Put the deployment keys and server URL in `capacitor.config.ts` or `capacitor.config.json`, under `plugins.CodePush`. Leave `Info.plist` and `strings.xml` unchanged.
+
+{{< highlight json "style=paraiso-dark">}}
+"CodePush": {
+  "IOS_DEPLOY_KEY": "YOUR_IOS_DEPLOYMENT_KEY",
+  "ANDROID_DEPLOY_KEY": "YOUR_ANDROID_DEPLOYMENT_KEY",
+  "SERVER_URL": "https://codepush.pro/"
+}
+{{< /highlight >}}
+
+`SERVER_URL` needs the trailing slash. After you change this file, run `npx cap sync` and rebuild the native binary. Use the `Staging` key in development builds and the `Production` key in release builds.
+
+There is no root-component wrap. Call `codePush.sync()` from `cap-codepush`:
+
+{{< highlight javascript "style=paraiso-dark">}}
+import { codePush } from 'cap-codepush';
+
+codePush.sync();
+{{< /highlight >}}
+
+Build the web app, then copy it into the native project with `npx cap copy`. That copies web assets only. `npx cap sync` can update native plugins that an over-the-air release will not ship.
+
+{{< highlight shell "style=paraiso-dark">}}
+ionic build
+npx cap copy
+code-push release MyApp-iOS ios/App/App/public/ "1.0.0" --deploymentName Staging
+code-push release MyApp-Android android/app/src/main/assets/public/ "1.0.0" --deploymentName Staging
+{{< /highlight >}}
+
+The version string must match `version` in `package.json`. Pass `"*"` to target every installed binary.
