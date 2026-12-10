@@ -78,7 +78,7 @@ Add the following scripts to your `codemagic.yaml` file to build your web app an
       script: npm run build
     - name: Upload to Capgo
       script: | 
-        npx @capgo/cli@latest bundle upload --apikey "$CAPGO_TOKEN" --channel production
+        npx @capgo/cli@8 bundle upload --apikey "$CAPGO_TOKEN" --channel production
 {{< /highlight >}}
 
 The `--channel` option decides which devices receive the update. If the channel is public, all users on that channel get it.

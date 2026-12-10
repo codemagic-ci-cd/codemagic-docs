@@ -37,7 +37,7 @@ The Capawesome Cloud CLI reads the token from the `CAPAWESOME_TOKEN` environment
       script: npm run build
     - name: Deploy to Capawesome Cloud
       script: | 
-        npx @capawesome/cli@latest apps:liveupdates:upload \
+        npx @capawesome/cli@4 apps:liveupdates:upload \
           --app-id <app-id> \
           --path <path-to-bundle> \
           --channel <channel-name> \
