@@ -20,11 +20,11 @@ Mac Studio M4 Max available on request.
 
 - System version `macOS 27.2.1 (26B131)`
 - Kernel version `Darwin 27.2.0`
-- Disk `294GB (Free Space: 149GB)`
+- Disk `294GB (Free Space: 148GB)`
 
 ## Xcode versions
 
-- 27.3 (27C5020n) `/Applications/Xcode-27.3.app`, also selected when specifying `edge` in Xcode version settings
+- 27.3 (27C47) `/Applications/Xcode-27.3.app`, also selected when specifying `edge` in Xcode version settings
 
 ### Runtimes and Devices
 
@@ -149,7 +149,7 @@ Installed packages:
   cmake;3.6.4111459                        | 3.6.4111459       | CMake 3.6.4111459                                | cmake/3.6.4111459
   cmake;4.1.2                              | 4.1.2             | CMake 4.1.2                                      | cmake/4.1.2
   cmdline-tools;22.0                       | 22.0              | Android SDK Command-line Tools                   | cmdline-tools/22.0
-  emulator                                 | 37.2.13           | Android Emulator                                 | emulator
+  emulator                                 | 37.3.10           | Android Emulator                                 | emulator
   extras;google;google_play_services       | 49                | Google Play services                             | extras/google/google_play_services
   extras;google;instantapps                | 1.9.0             | Google Play Instant Development SDK (Deprecated) | extras/google/instantapps
   extras;google;market_apk_expansion       | 1                 | Google Play APK Expansion library                | extras/google/market_apk_expansion
@@ -161,7 +161,7 @@ Installed packages:
   ndk;29.0.14206865                        | 29.0.14206865     | NDK (Side by side) 29.0.14206865                 | ndk/29.0.14206865
   ndk;30.0.16138531                        | 30.0.16138531 rc3 | NDK (Side by side) 30.0.16138531                 | ndk/30.0.16138531
   patcher;v4                               | 1                 | SDK Patch Applier v4                             | patcher/v4
-  platform-tools                           | 37.0.1            | Android SDK Platform-Tools                       | platform-tools
+  platform-tools                           | 37.0.3            | Android SDK Platform-Tools                       | platform-tools
   platforms;android-19                     | 4                 | Android SDK Platform 19                          | platforms/android-19
   platforms;android-20                     | 2                 | Android SDK Platform 20                          | platforms/android-20
   platforms;android-21                     | 2                 | Android SDK Platform 21                          | platforms/android-21
@@ -226,11 +226,11 @@ Android emulators are unavailable on Apple silicon machines due to the Apple Vir
 
 | **Version** | **Path** |
 |-------------|----------|
-| 27.0.1.0.3 | `/Library/Java/JavaVirtualMachines/zulu-27.jdk/Contents/Home` |
-| 21.0.13.0.3 | `/Library/Java/JavaVirtualMachines/zulu-21.jdk/Contents/Home` |
-| **17.0.21.0.3** (default) | `/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home` |
-| 11.0.33 | `/Library/Java/JavaVirtualMachines/zulu-11.jdk/Contents/Home` |
-| 1.8.0_512 | `/Library/Java/JavaVirtualMachines/zulu-8.jdk/Contents/Home` |
+| 27.0.1.1 | `/Library/Java/JavaVirtualMachines/zulu-27.jdk/Contents/Home` |
+| 21.0.13.1 | `/Library/Java/JavaVirtualMachines/zulu-21.jdk/Contents/Home` |
+| **17.0.21.1** (default) | `/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home` |
+| 11.0.33.1 | `/Library/Java/JavaVirtualMachines/zulu-11.jdk/Contents/Home` |
+| 1.8.0_514 | `/Library/Java/JavaVirtualMachines/zulu-8.jdk/Contents/Home` |
 | 1.7.0_352 | `/Library/Java/JavaVirtualMachines/zulu-7.jdk/Contents/Home` |
 
 
@@ -244,29 +244,29 @@ Android emulators are unavailable on Apple silicon machines due to the Apple Vir
 ## Other pre-installed tools
 
 - appium `2.19.0`
-- aws `2.39.6`
-- azure-cli `2.92.0`
+- aws `2.43.4`
+- azure-cli `2.94.1`
 - carthage `0.40.0`
 - cocoapods `1.17.0`
 - cordova `12.0.0`
 - curl `8.7.1`
 - ew-cli `1.6.1`
-- fastlane `2.241.2`
-- firebase `15.35.0`
-- gem `4.0.24`
-- gh `2.103.3`
-- git `2.56.0`
+- fastlane `2.242.0`
+- firebase `15.38.1`
+- gem `4.1.1`
+- gh `2.106.1`
+- git `2.56.1`
 - Google Cloud SDK `502.0.0`
 - gsutil `5.31`
-- homebrew `7.0.12`
+- homebrew `7.0.20`
 - ionic `7.2.1`
 - jq `1.8.2`
 - ktlint `1.8.0`
-- node `26.13.0`
-- npm `11.20.0`
+- node `26.14.0`
+- npm `11.21.3`
 - python `3.12.7`
 - python3 `3.12.7`
-- ruby `4.0.9`
+- ruby `4.0.10`
 - ssh `10.5p1`
 - sudo `1.9.17p2`
 - swiftgen `6.6.3`
@@ -276,5 +276,5 @@ Android emulators are unavailable on Apple silicon machines due to the Apple Vir
 - wget `1.25.0`
 - xcbeautify `3.2.1`
 - yarn `4.9.2`
-- yq `4.54.2`
+- yq `4.54.3`
 - zip `3.0`
