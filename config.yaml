@@ -210,8 +210,8 @@ menu:
           name: Codemagic REST API
           weight: 8
 
-        - identifier: rn-codepush
-          name: React Native CodePush (Legacy)
+        - identifier: ota-updates
+          name: OTA Updates
           weight: 9
 
         - identifier: troubleshooting
