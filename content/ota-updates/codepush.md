@@ -1,6 +1,6 @@
 ---
 title: CodePush (Legacy)
-description: CLI reference for projects that already use CodePush
+description: Reference for projects that already use CodePush
 meta_title: CodePush (Legacy)
 meta_description: CLI commands for existing Codemagic CodePush projects, including releases, rollouts, rollbacks, access keys, and app wiring.
 weight: 2
@@ -22,7 +22,7 @@ aliases:
 ---
 
 {{<notebox>}}
-**Note:** CodePush is closed to new projects. Use [Codemagic Patch](/ota-updates/patch/) for new over-the-air updates.
+**Note:** CodePush is being sunset on March 31st 2027. Use [Codemagic Patch](/ota-updates/patch/) our improved over-the-air update tool for React Native and Capacitor.
 {{</notebox>}}
 
 This page is for projects that already run CodePush. Publish, promote, and roll back from the CLI, on a machine or in CI. The Codemagic UI does not publish updates.
@@ -47,7 +47,7 @@ code-push deployment list MyApp-Android -k
 code-push deployment history MyApp-Android Production
 {{< /highlight >}}
 
-`deployment list -k` prints deployment keys. `deployment history` shows Active, Total, Pending, and Rollbacks for recent releases. The same counts are on the **OTA Updates** page in Codemagic.
+`deployment list -k` prints deployment keys. `deployment history` shows Active, Total, Pending, and Rollbacks for recent releases. The **OTA Updates** page shows downloads, installs, and failures.
 
 ## Release
 
@@ -59,7 +59,7 @@ code-push release-react MyApp-iOS ios
 {{< /highlight >}}
 
 {{< highlight shell "style=paraiso-dark">}}
-code-push release-react MyApp-Android android -d Production --targetBinaryVersion "1.2.x" --description "Short release notes" --mandatory --rollout 25 --privateKeyPath ./codepush_private.key
+code-push release-react MyApp-Android android -d Production --targetBinaryVersion "1.2.x" --description "Short release notes" --mandatory --rollout 25% --privateKeyPath ./codepush_private.key
 {{< /highlight >}}
 
 | Flag | Purpose |
@@ -68,17 +68,17 @@ code-push release-react MyApp-Android android -d Production --targetBinaryVersio
 | `--targetBinaryVersion` | Store versions that may install the update |
 | `--description` | Release notes |
 | `--mandatory` | Require eligible clients to install this release |
-| `--rollout` | Percentage of eligible users who receive the update |
+| `--rollout` | Percentage of eligible users who receive the update, written as `25%` |
 | `--privateKeyPath` | Sign the update with the private key the app already trusts |
 
 For every flag your installed CLI accepts, run `code-push release-react --help`.
 
 ### Rollouts
 
-One deployment can have one partial rollout. The percentage is a whole number from 1 to 100. Bring that rollout to 100%, or stop it, before you publish another release to the same deployment.
+One deployment can have one partial rollout. Write the value with a `%` sign, from `1%` to `100%`. Bring that rollout to `100%`, or stop it, before you publish another release to the same deployment.
 
 {{< highlight shell "style=paraiso-dark">}}
-code-push patch MyApp-Android Production --rollout 50
+code-push patch MyApp-Android Production --rollout 50%
 {{< /highlight >}}
 
 ### Mandatory updates
