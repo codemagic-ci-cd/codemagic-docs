@@ -137,6 +137,17 @@ In this step you can also define the build artifacts you are interested in. Thes
 {{< /tab >}}
 {{< /tabpane >}}
 
+{{<notebox>}}
+**Note:** `cordova-plugin-ionic-webview` sets the `deployment-target` preference to 11.0, and cordova-ios 8 uses that value for both iOS and Mac Catalyst. With Xcode 27 the iOS build then stops with `Could not resolve package dependencies: invalid macCatalyst version 11.0; the minimum major version should be 13`, and Xcode 27 doesn't accept iOS deployment targets below 15.0 either (`the range of supported deployment target versions is 15.0 to 27.2.x`). Set a supported version in your `config.xml`; it takes precedence over the plugin's value:
+
+{{< highlight xml "style=paraiso-dark">}}
+<platform name="ios">
+    <preference name="deployment-target" value="15.0" />
+    ...
+</platform>
+{{< /highlight >}}
+{{</notebox>}}
+
 ## Publishing
 
 {{< include "/partials/publishing-android-ios.md" >}}
