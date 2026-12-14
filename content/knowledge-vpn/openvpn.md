@@ -6,7 +6,7 @@ weight: 2
 
 [OpenVPN](https://openvpn.net/) is a VPN that connects clients to a private network through a VPN server, such as OpenVPN Access Server. When a Codemagic build machine connects to your OpenVPN server, the build can reach private resources such as internal APIs, package registries or test servers on their internal IP addresses without exposing them to the internet.
 
-This guide shows how to connect a macOS build machine to your OpenVPN server at the start of a build and disconnect it when the build finishes.
+This guide shows how to connect Linux and macOS build machines to your OpenVPN server at the start of a build and disconnect it when the build finishes.
 
 ## Prerequisites
 
@@ -21,9 +21,67 @@ This guide shows how to connect a macOS build machine to your OpenVPN server at 
 
 ## Workflow configuration
 
-The workflow installs the OpenVPN client with Homebrew and connects in `pre_clone_scripts`, so the VPN is available before the repository is cloned. This lets you clone repositories that are only reachable through the VPN.
+The workflow installs the OpenVPN client and connects in `pre_clone_scripts`, so the VPN is available before the repository is cloned. This lets you clone repositories that are only reachable through the VPN.
 
 Writing files to the clone directory in pre-clone scripts makes cloning fail, so the profile is written to `~/vpn` instead.
+
+Select the tab for the operating system of your build machine:
+
+{{< tabpane >}}
+
+{{< tab header="Linux" >}}
+{{<markdown>}}
+On Linux machines, OpenVPN is installed with `apt-get`.
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  openvpn-linux:
+    name: OpenVPN on Linux
+    instance_type: linux_x4
+    environment:
+      groups:
+        # Add OVPN_CONFIG as a Secret in this group.
+        - openvpn
+    pre_clone_scripts:
+      - name: Install and connect OpenVPN
+        script: |
+          sudo apt-get update
+          sudo apt-get install -y openvpn
+
+          mkdir -p ~/vpn
+          echo "$OVPN_CONFIG" | base64 -d > ~/vpn/client.ovpn
+
+          sudo openvpn --config ~/vpn/client.ovpn --daemon --log ~/vpn/openvpn.log
+
+          # Wait for the tunnel to come up before the build continues.
+          for _ in $(seq 1 30); do
+            if sudo grep -q "Initialization Sequence Completed" ~/vpn/openvpn.log 2>/dev/null; then
+              echo "Connected to OpenVPN."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "OpenVPN didn't connect within 30 seconds:"
+          sudo cat ~/vpn/openvpn.log
+          exit 1
+
+    scripts:
+      - name: Access private resources
+        script: |
+          # ... your steps that use hosts on the private network
+
+    publishing:
+      scripts:
+        # Publishing scripts run even when the build fails.
+        - name: Disconnect OpenVPN
+          script: sudo pkill openvpn || true
+{{< /highlight >}}
+{{</markdown>}}
+{{< /tab >}}
+
+{{< tab header="macOS" >}}
+{{<markdown>}}
+On macOS machines, OpenVPN is installed with Homebrew.
 
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
@@ -67,6 +125,10 @@ workflows:
         - name: Disconnect OpenVPN
           script: sudo pkill openvpn || true
 {{< /highlight >}}
+{{</markdown>}}
+{{< /tab >}}
+
+{{< /tabpane >}}
 
 ## Checking the connection
 
