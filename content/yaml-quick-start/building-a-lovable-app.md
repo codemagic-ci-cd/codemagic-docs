@@ -39,9 +39,10 @@ Build your app in Lovable the way you normally would. Before you turn it into a 
 The example app in this guide was made with a single Lovable prompt:
 
 {{< highlight text "style=paraiso-dark">}}
-Build a very small one-screen app called Water Tracker. It shows today's number of glasses of water,
-a large "+1 glass" button and a "Reset" button. Save the count in the browser's localStorage.
-No login, no backend, no extra pages. Keep it simple.
+Build a very small one-screen app called Water Tracker. It shows
+today's number of glasses of water, a large "+1 glass" button and a
+"Reset" button. Save the count in the browser's localStorage. No login,
+no backend, no extra pages. Keep it simple.
 {{< /highlight >}}
 
 {{<notebox>}}
@@ -95,9 +96,11 @@ Then:
    Lovable may turn a long paste into an attachment and show **Paste attached**. That's fine. Type a short message next to it, such as `Please do what the attached text says.`, and send.
 
 {{< highlight text "style=paraiso-dark">}}
-Create a new file named codemagic.yaml in the root folder of this project, next to package.json.
-Put exactly the content below into it, character for character. Don't change, reformat or shorten it,
-and don't change any other file. The file is only used by an external build service, not by the app.
+Create a new file named codemagic.yaml in the root folder of this
+project, next to package.json. Put exactly the content below into it,
+character for character. Don't change, reformat or shorten it, and
+don't change any other file. The file is only used by an external build
+service, not by the app.
 
 # codemagic.yaml
 # Builds a web app made with Lovable (or a similar AI app builder) into:
@@ -110,9 +113,10 @@ definitions:
   app_settings: &app_settings
     # CHANGE ME: the name shown under the app icon.
     APP_NAME: "Water Tracker"
-    # CHANGE ME: a unique ID for your app, written like a reversed web address:
-    # lowercase letters and numbers, at least one dot, no spaces or dashes.
-    # Pick it once and keep it: app stores use it to tell your app apart from others.
+    # CHANGE ME: a unique ID for your app, written like a reversed web
+    # address: lowercase letters and numbers, at least one dot, no spaces
+    # or dashes. Pick it once and keep it: app stores use it to tell your
+    # app apart from others.
     APP_ID: "com.yourname.watertracker"
     CAPACITOR_VERSION: "9"
 
@@ -123,8 +127,11 @@ definitions:
       script: |
         echo "App name: $APP_NAME"
         echo "App ID:   $APP_ID"
-        if ! echo "$APP_ID" | grep -Eq '^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)+$'; then
-          echo "APP_ID '$APP_ID' is not valid. Use something like com.yourname.yourapp: letters and numbers, separated by dots."
+        PART='[a-zA-Z][a-zA-Z0-9]*'
+        if ! echo "$APP_ID" | grep -Eq "^$PART(\.$PART)+$"; then
+          echo "APP_ID '$APP_ID' is not valid."
+          echo "Use something like com.yourname.yourapp:"
+          echo "letters and numbers, separated by dots."
           exit 1
         fi
 
@@ -133,9 +140,9 @@ definitions:
       script: npm install --no-audit --no-fund
 
     # Lovable apps use TanStack Start, which renders pages on a server.
-    # A mobile app has no server, so this step switches the build to single-page mode.
-    # It only runs for TanStack Start apps and changes the file on the build machine only,
-    # not in your repository.
+    # A mobile app has no server, so this step switches the build to
+    # single-page mode. It only runs for TanStack Start apps and changes
+    # the file on the build machine only, not in your repository.
     spa_mode: &spa_mode
       name: Lovable (TanStack Start) only - switch to single-page build
       script: |
@@ -149,17 +156,23 @@ definitions:
         try:
             text = open(path).read()
         except FileNotFoundError:
-            sys.exit("vite.config.ts not found. This step expects a Lovable (TanStack Start) project.")
+            sys.exit("vite.config.ts not found. This step expects "
+                     "a Lovable (TanStack Start) project.")
         if "spa:" in text:
-            print("Single-page setting already present in vite.config.ts, nothing to change.")
+            print("Single-page setting already present in "
+                  "vite.config.ts, nothing to change.")
             sys.exit(0)
         marker = "tanstackStart: {"
         if marker not in text:
-            sys.exit("Could not find '%s' in vite.config.ts. The file has changed since this "
-                     "guide was written; add 'spa: { enabled: true },' inside tanstackStart yourself." % marker)
-        text = text.replace(marker, marker + "\n    spa: { enabled: true },", 1)
+            sys.exit("Could not find '" + marker + "' in "
+                     "vite.config.ts. The file has changed since this "
+                     "guide was written; add "
+                     "'spa: { enabled: true },' inside tanstackStart "
+                     "yourself.")
+        spa_line = "\n    spa: { enabled: true },"
+        text = text.replace(marker, marker + spa_line, 1)
         open(path, "w").write(text)
-        print("Added spa: { enabled: true } to tanstackStart in vite.config.ts")
+        print("Added spa: { enabled: true } to vite.config.ts")
         EOF
 
     build_web: &build_web
@@ -167,35 +180,57 @@ definitions:
       script: |
         rm -rf www
         if grep -q '"@tanstack/react-start"' package.json; then
-          # TanStack Start in single-page mode writes the start page as _shell.html.
+          # TanStack Start in single-page mode writes the start page
+          # as _shell.html.
           npx vite build
-          test -f .output/public/_shell.html || { echo "No .output/public/_shell.html. Single-page mode did not take effect."; exit 1; }
+          if [ ! -f .output/public/_shell.html ]; then
+            echo "No .output/public/_shell.html."
+            echo "Single-page mode did not take effect."
+            exit 1
+          fi
           cp -R .output/public www
           cp www/_shell.html www/index.html
         else
           # Other single-page web apps (for example plain Vite + React).
           npm run build
           for dir in dist build out; do
-            if [ -f "$dir/index.html" ]; then cp -R "$dir" www; break; fi
+            if [ -f "$dir/index.html" ]; then
+              cp -R "$dir" www
+              break
+            fi
           done
-          test -f www/index.html || { echo "No index.html found in dist, build or out after npm run build."; exit 1; }
+          if [ ! -f www/index.html ]; then
+            echo "No index.html in dist, build or out after npm run build."
+            exit 1
+          fi
         fi
         ls www
 
     capacitor_config: &capacitor_config
       name: Install Capacitor and create its config if missing
       script: |
-        # Installed for this build only; package.json in your repository does not change.
+        # Installed for this build only; package.json in your
+        # repository does not change.
         npm install --no-save --no-audit --no-fund \
           "@capacitor/core@^$CAPACITOR_VERSION" \
           "@capacitor/cli@^$CAPACITOR_VERSION" \
           "@capacitor/android@^$CAPACITOR_VERSION" \
           "@capacitor/ios@^$CAPACITOR_VERSION"
         if ls capacitor.config.* >/dev/null 2>&1; then
-          echo "Using the Capacitor config from your repository: $(ls capacitor.config.*)"
+          echo "Using the Capacitor config from your repository:"
+          ls capacitor.config.*
           echo "APP_NAME and APP_ID in codemagic.yaml are not used."
         else
-          python3 -c 'import json, os; json.dump({"appId": os.environ["APP_ID"], "appName": os.environ["APP_NAME"], "webDir": "www"}, open("capacitor.config.json", "w"), indent=2)'
+          python3 - <<'EOF'
+        import json, os
+        config = {
+            "appId": os.environ["APP_ID"],
+            "appName": os.environ["APP_NAME"],
+            "webDir": "www",
+        }
+        with open("capacitor.config.json", "w") as f:
+            json.dump(config, f, indent=2)
+        EOF
           cat capacitor.config.json
         fi
 
@@ -203,7 +238,8 @@ workflows:
   # --- ANDROID ---
   android-debug:
     name: Android debug APK
-    instance_type: linux_x2   # the build machine type, see "Build machines" in the guide
+    # The build machine type, see "Build machines" in the guide.
+    instance_type: linux_x2
     max_build_duration: 60
     environment:
       vars: *app_settings
@@ -221,7 +257,8 @@ workflows:
       - *capacitor_config
       - name: Create the Android project
         script: |
-          # Your repository has no android folder, so it is created fresh on every build.
+          # Your repository has no android folder, so it is created
+          # fresh on every build.
           [ -d android ] || npx cap add android
           npx cap sync android
       - name: Build the debug APK
@@ -234,7 +271,8 @@ workflows:
   # --- iOS ---
   ios-simulator:
     name: iOS simulator app
-    instance_type: mac_mini_m4   # the build machine type, see "Build machines" in the guide
+    # The build machine type, see "Build machines" in the guide.
+    instance_type: mac_mini_m4
     max_build_duration: 60
     environment:
       vars: *app_settings
@@ -255,15 +293,21 @@ workflows:
           npx cap sync ios
       - name: Add iOS settings Lovable does not create
         script: |
-          # iOS closes an app that opens the camera or photo library without these explanations.
-          # The App Store also asks for the encryption answer and a privacy manifest.
+          # iOS closes an app that opens the camera or photo library
+          # without these explanations. The App Store also asks for the
+          # encryption answer and a privacy manifest.
           PLIST=ios/App/App/Info.plist
-          plutil -replace NSCameraUsageDescription -string "$APP_NAME uses the camera so you can take photos in the app." "$PLIST"
-          plutil -replace NSPhotoLibraryUsageDescription -string "$APP_NAME lets you choose photos from your library." "$PLIST"
+          CAMERA_TEXT="$APP_NAME uses the camera so you can take photos."
+          PHOTOS_TEXT="$APP_NAME lets you choose photos from your library."
+          plutil -replace NSCameraUsageDescription \
+            -string "$CAMERA_TEXT" "$PLIST"
+          plutil -replace NSPhotoLibraryUsageDescription \
+            -string "$PHOTOS_TEXT" "$PLIST"
           plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PLIST"
           cat > ios/App/App/PrivacyInfo.xcprivacy <<'XML'
           <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+            "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>NSPrivacyTracking</key>
@@ -277,18 +321,24 @@ workflows:
           </dict>
           </plist>
           XML
-          # Add the privacy manifest to the app target so it is copied into the app.
+          # Add the privacy manifest to the app target so it is copied
+          # into the app.
           ruby -e '
             require "xcodeproj"
+            name = "PrivacyInfo.xcprivacy"
             project = Xcodeproj::Project.open("ios/App/App.xcodeproj")
-            target = project.targets.find { |t| t.name == "App" } or abort("App target not found")
-            group = project.main_group.find_subpath("App", false) or abort("App group not found")
-            file = group.files.find { |f| f.path == "PrivacyInfo.xcprivacy" } || group.new_file("PrivacyInfo.xcprivacy")
+            target = project.targets.find { |t| t.name == "App" }
+            abort("App target not found") unless target
+            group = project.main_group.find_subpath("App", false)
+            abort("App group not found") unless group
+            file = group.files.find { |f| f.path == name }
+            file ||= group.new_file(name)
             target.resources_build_phase.add_file_reference(file, true)
             project.save
           '
           plutil -lint "$PLIST" ios/App/App/PrivacyInfo.xcprivacy
-          plutil -p "$PLIST" | grep -E "UsageDescription|ITSAppUsesNonExemptEncryption"
+          plutil -p "$PLIST" |
+            grep -E "UsageDescription|ITSAppUsesNonExemptEncryption"
       - name: Build the app for the iOS Simulator
         script: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App \
@@ -297,7 +347,8 @@ workflows:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           mkdir -p out
           ditto -c -k --sequesterRsrc --keepParent \
-            build/Build/Products/Debug-iphonesimulator/App.app out/ios-simulator-app.zip
+            build/Build/Products/Debug-iphonesimulator/App.app \
+            out/ios-simulator-app.zip
     artifacts:
       - out/ios-simulator-app.zip
 {{< /highlight >}}
@@ -472,9 +523,10 @@ definitions:
   app_settings: &app_settings
     # CHANGE ME: the name shown under the app icon.
     APP_NAME: "Water Tracker"
-    # CHANGE ME: a unique ID for your app, written like a reversed web address:
-    # lowercase letters and numbers, at least one dot, no spaces or dashes.
-    # Pick it once and keep it: app stores use it to tell your app apart from others.
+    # CHANGE ME: a unique ID for your app, written like a reversed web
+    # address: lowercase letters and numbers, at least one dot, no spaces
+    # or dashes. Pick it once and keep it: app stores use it to tell your
+    # app apart from others.
     APP_ID: "com.yourname.watertracker"
     CAPACITOR_VERSION: "9"
 
@@ -485,8 +537,11 @@ definitions:
       script: |
         echo "App name: $APP_NAME"
         echo "App ID:   $APP_ID"
-        if ! echo "$APP_ID" | grep -Eq '^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)+$'; then
-          echo "APP_ID '$APP_ID' is not valid. Use something like com.yourname.yourapp: letters and numbers, separated by dots."
+        PART='[a-zA-Z][a-zA-Z0-9]*'
+        if ! echo "$APP_ID" | grep -Eq "^$PART(\.$PART)+$"; then
+          echo "APP_ID '$APP_ID' is not valid."
+          echo "Use something like com.yourname.yourapp:"
+          echo "letters and numbers, separated by dots."
           exit 1
         fi
 
@@ -495,9 +550,9 @@ definitions:
       script: npm install --no-audit --no-fund
 
     # Lovable apps use TanStack Start, which renders pages on a server.
-    # A mobile app has no server, so this step switches the build to single-page mode.
-    # It only runs for TanStack Start apps and changes the file on the build machine only,
-    # not in your repository.
+    # A mobile app has no server, so this step switches the build to
+    # single-page mode. It only runs for TanStack Start apps and changes
+    # the file on the build machine only, not in your repository.
     spa_mode: &spa_mode
       name: Lovable (TanStack Start) only - switch to single-page build
       script: |
@@ -511,17 +566,23 @@ definitions:
         try:
             text = open(path).read()
         except FileNotFoundError:
-            sys.exit("vite.config.ts not found. This step expects a Lovable (TanStack Start) project.")
+            sys.exit("vite.config.ts not found. This step expects "
+                     "a Lovable (TanStack Start) project.")
         if "spa:" in text:
-            print("Single-page setting already present in vite.config.ts, nothing to change.")
+            print("Single-page setting already present in "
+                  "vite.config.ts, nothing to change.")
             sys.exit(0)
         marker = "tanstackStart: {"
         if marker not in text:
-            sys.exit("Could not find '%s' in vite.config.ts. The file has changed since this "
-                     "guide was written; add 'spa: { enabled: true },' inside tanstackStart yourself." % marker)
-        text = text.replace(marker, marker + "\n    spa: { enabled: true },", 1)
+            sys.exit("Could not find '" + marker + "' in "
+                     "vite.config.ts. The file has changed since this "
+                     "guide was written; add "
+                     "'spa: { enabled: true },' inside tanstackStart "
+                     "yourself.")
+        spa_line = "\n    spa: { enabled: true },"
+        text = text.replace(marker, marker + spa_line, 1)
         open(path, "w").write(text)
-        print("Added spa: { enabled: true } to tanstackStart in vite.config.ts")
+        print("Added spa: { enabled: true } to vite.config.ts")
         EOF
 
     build_web: &build_web
@@ -529,35 +590,57 @@ definitions:
       script: |
         rm -rf www
         if grep -q '"@tanstack/react-start"' package.json; then
-          # TanStack Start in single-page mode writes the start page as _shell.html.
+          # TanStack Start in single-page mode writes the start page
+          # as _shell.html.
           npx vite build
-          test -f .output/public/_shell.html || { echo "No .output/public/_shell.html. Single-page mode did not take effect."; exit 1; }
+          if [ ! -f .output/public/_shell.html ]; then
+            echo "No .output/public/_shell.html."
+            echo "Single-page mode did not take effect."
+            exit 1
+          fi
           cp -R .output/public www
           cp www/_shell.html www/index.html
         else
           # Other single-page web apps (for example plain Vite + React).
           npm run build
           for dir in dist build out; do
-            if [ -f "$dir/index.html" ]; then cp -R "$dir" www; break; fi
+            if [ -f "$dir/index.html" ]; then
+              cp -R "$dir" www
+              break
+            fi
           done
-          test -f www/index.html || { echo "No index.html found in dist, build or out after npm run build."; exit 1; }
+          if [ ! -f www/index.html ]; then
+            echo "No index.html in dist, build or out after npm run build."
+            exit 1
+          fi
         fi
         ls www
 
     capacitor_config: &capacitor_config
       name: Install Capacitor and create its config if missing
       script: |
-        # Installed for this build only; package.json in your repository does not change.
+        # Installed for this build only; package.json in your
+        # repository does not change.
         npm install --no-save --no-audit --no-fund \
           "@capacitor/core@^$CAPACITOR_VERSION" \
           "@capacitor/cli@^$CAPACITOR_VERSION" \
           "@capacitor/android@^$CAPACITOR_VERSION" \
           "@capacitor/ios@^$CAPACITOR_VERSION"
         if ls capacitor.config.* >/dev/null 2>&1; then
-          echo "Using the Capacitor config from your repository: $(ls capacitor.config.*)"
+          echo "Using the Capacitor config from your repository:"
+          ls capacitor.config.*
           echo "APP_NAME and APP_ID in codemagic.yaml are not used."
         else
-          python3 -c 'import json, os; json.dump({"appId": os.environ["APP_ID"], "appName": os.environ["APP_NAME"], "webDir": "www"}, open("capacitor.config.json", "w"), indent=2)'
+          python3 - <<'EOF'
+        import json, os
+        config = {
+            "appId": os.environ["APP_ID"],
+            "appName": os.environ["APP_NAME"],
+            "webDir": "www",
+        }
+        with open("capacitor.config.json", "w") as f:
+            json.dump(config, f, indent=2)
+        EOF
           cat capacitor.config.json
         fi
 
@@ -565,7 +648,8 @@ workflows:
   # --- ANDROID ---
   android-debug:
     name: Android debug APK
-    instance_type: linux_x2   # the build machine type, see "Build machines" in the guide
+    # The build machine type, see "Build machines" in the guide.
+    instance_type: linux_x2
     max_build_duration: 60
     environment:
       vars: *app_settings
@@ -583,7 +667,8 @@ workflows:
       - *capacitor_config
       - name: Create the Android project
         script: |
-          # Your repository has no android folder, so it is created fresh on every build.
+          # Your repository has no android folder, so it is created
+          # fresh on every build.
           [ -d android ] || npx cap add android
           npx cap sync android
       - name: Build the debug APK
@@ -596,7 +681,8 @@ workflows:
   # --- iOS ---
   ios-simulator:
     name: iOS simulator app
-    instance_type: mac_mini_m4   # the build machine type, see "Build machines" in the guide
+    # The build machine type, see "Build machines" in the guide.
+    instance_type: mac_mini_m4
     max_build_duration: 60
     environment:
       vars: *app_settings
@@ -617,15 +703,21 @@ workflows:
           npx cap sync ios
       - name: Add iOS settings Lovable does not create
         script: |
-          # iOS closes an app that opens the camera or photo library without these explanations.
-          # The App Store also asks for the encryption answer and a privacy manifest.
+          # iOS closes an app that opens the camera or photo library
+          # without these explanations. The App Store also asks for the
+          # encryption answer and a privacy manifest.
           PLIST=ios/App/App/Info.plist
-          plutil -replace NSCameraUsageDescription -string "$APP_NAME uses the camera so you can take photos in the app." "$PLIST"
-          plutil -replace NSPhotoLibraryUsageDescription -string "$APP_NAME lets you choose photos from your library." "$PLIST"
+          CAMERA_TEXT="$APP_NAME uses the camera so you can take photos."
+          PHOTOS_TEXT="$APP_NAME lets you choose photos from your library."
+          plutil -replace NSCameraUsageDescription \
+            -string "$CAMERA_TEXT" "$PLIST"
+          plutil -replace NSPhotoLibraryUsageDescription \
+            -string "$PHOTOS_TEXT" "$PLIST"
           plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PLIST"
           cat > ios/App/App/PrivacyInfo.xcprivacy <<'XML'
           <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+            "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>NSPrivacyTracking</key>
@@ -639,18 +731,24 @@ workflows:
           </dict>
           </plist>
           XML
-          # Add the privacy manifest to the app target so it is copied into the app.
+          # Add the privacy manifest to the app target so it is copied
+          # into the app.
           ruby -e '
             require "xcodeproj"
+            name = "PrivacyInfo.xcprivacy"
             project = Xcodeproj::Project.open("ios/App/App.xcodeproj")
-            target = project.targets.find { |t| t.name == "App" } or abort("App target not found")
-            group = project.main_group.find_subpath("App", false) or abort("App group not found")
-            file = group.files.find { |f| f.path == "PrivacyInfo.xcprivacy" } || group.new_file("PrivacyInfo.xcprivacy")
+            target = project.targets.find { |t| t.name == "App" }
+            abort("App target not found") unless target
+            group = project.main_group.find_subpath("App", false)
+            abort("App group not found") unless group
+            file = group.files.find { |f| f.path == name }
+            file ||= group.new_file(name)
             target.resources_build_phase.add_file_reference(file, true)
             project.save
           '
           plutil -lint "$PLIST" ios/App/App/PrivacyInfo.xcprivacy
-          plutil -p "$PLIST" | grep -E "UsageDescription|ITSAppUsesNonExemptEncryption"
+          plutil -p "$PLIST" |
+            grep -E "UsageDescription|ITSAppUsesNonExemptEncryption"
       - name: Build the app for the iOS Simulator
         script: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App \
@@ -659,7 +757,8 @@ workflows:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           mkdir -p out
           ditto -c -k --sequesterRsrc --keepParent \
-            build/Build/Products/Debug-iphonesimulator/App.app out/ios-simulator-app.zip
+            build/Build/Products/Debug-iphonesimulator/App.app \
+            out/ios-simulator-app.zip
     artifacts:
       - out/ios-simulator-app.zip
 {{< /highlight >}}
