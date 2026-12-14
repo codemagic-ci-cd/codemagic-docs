@@ -132,6 +132,10 @@ menu:
           name: Supply Chain Security
           weight: 6
           parent: knowledge-base
+        - identifier: knowledge-vpn
+          name: VPN connections
+          weight: 7
+          parent: knowledge-base
 
 
 
