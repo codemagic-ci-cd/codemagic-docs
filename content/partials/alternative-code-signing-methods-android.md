@@ -66,16 +66,11 @@ plugins { ... }
 
 android {
     ...
-    val appVersionCode = (System.getenv()["NEW_BUILD_NUMBER"] ?: "1")?.toInt()
-    defaultConfig {
-        ...
-        versionCode = appVersionCode
-        ...
-    }
+    defaultConfig { ... }
     signingConfigs {
         create("release") {
             if (System.getenv()["CI"].toBoolean()) { // CI=true is exported by Codemagic
-                storeFile = file(System.getenv()["CM_KEYSTORE_PATH"])
+                System.getenv("CM_KEYSTORE_PATH")?.let { storeFile = file(it) }
                 storePassword = System.getenv()["CM_KEYSTORE_PASSWORD"]
                 keyAlias = System.getenv()["CM_KEY_ALIAS"]
                 keyPassword = System.getenv()["CM_KEY_PASSWORD"]

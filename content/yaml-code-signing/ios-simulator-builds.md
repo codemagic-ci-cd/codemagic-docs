@@ -21,7 +21,7 @@ Adjust your build script to use these commands instead:
           -workspace "MyXcodeWorkspace.xcworkspace" \
           -scheme "MyScheme" \
           -sdk iphonesimulator \
-          -destination 'platform=iOS Simulator,name=iPhone 15 Pro,OS=18.0' \
+          -destination 'generic/platform=iOS Simulator' \
           -configuration Debug \
           CODE_SIGN_IDENTITY="" \
           CODE_SIGNING_REQUIRED=NO \
@@ -29,10 +29,10 @@ Adjust your build script to use these commands instead:
         #
         # build using project
         # xcodebuild build \
-        #    -project ""MyXcodeProject.xcodeproj" \
+        #    -project "MyXcodeProject.xcodeproj" \
         #    -scheme "MyScheme" \
         #    -sdk iphonesimulator \
-        #    -destination 'platform=iOS Simulator,name=iPhone 15 Pro,OS=18.0' \
+        #    -destination 'generic/platform=iOS Simulator' \
         #    -configuration Debug \
         #    CODE_SIGN_IDENTITY="" \
         #    CODE_SIGNING_REQUIRED=NO \
@@ -53,6 +53,41 @@ If you have Xcode Debugging Symbols enabled, the dSYM file will be generated in 
     - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
 {{< /highlight >}}
 
+## Building an unsigned Capacitor app (.app)
+
+Capacitor projects created with Capacitor 8 or later use Swift Package Manager, so build the Xcode project directly. There's no workspace and no `pod install` step. This workflow builds the web app, copies it into the iOS project and zips the resulting `.app`:
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  capacitor-ios-simulator:
+    name: Capacitor iOS simulator build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: 24
+      xcode: latest
+    scripts:
+      - name: Install npm dependencies
+        script: npm ci
+      - name: Build the web app into webDir
+        script: npm run build
+      - name: Copy web assets and update native plugins
+        script: npx cap sync ios
+      - name: Build the .app for iOS Simulator
+        script: | 
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir -p out
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/Build/Products/Debug-iphonesimulator/App.app out/App-simulator.zip
+    artifacts:
+      - out/App-simulator.zip
+{{< /highlight >}}
+
+If your project uses CocoaPods, replace `-project ios/App/App.xcodeproj` with `-workspace ios/App/App.xcworkspace`. See [Ionic Capacitor apps](../yaml-quick-start/building-an-ionic-app/) for the `webDir` and tool version requirements.
+
 ## Building an unsigned Maui .NET7 iOS app (.app)
 Adjust your build script to use these commands:
 
@@ -72,7 +107,7 @@ Your artifact will be generated at the default artifacts path. You can access it
 {{< /highlight >}}
 
 ## Native iOS example
-The following `codemagic.yaml` file shows a sample workflow that builds a `.zip` archive containing the `.app` file inside.
+The following `codemagic.yaml` file shows a sample workflow that builds an unsigned `.app` for the iOS Simulator.
 
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
@@ -96,7 +131,7 @@ workflows:
             -workspace "$XCODE_WORKSPACE" \
             -scheme "$XCODE_SCHEME" \
             -sdk iphonesimulator \
-            -destination 'platform=iOS Simulator,name=iPhone 15 Pro,OS=18.0' \
+            -destination 'generic/platform=iOS Simulator' \
             -configuration Debug \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
