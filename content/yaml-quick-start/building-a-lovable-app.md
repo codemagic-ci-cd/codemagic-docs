@@ -534,7 +534,7 @@ definitions:
   steps:
     check_settings: &check_settings
       name: Check app name and ID
-      script: |
+      script: | 
         echo "App name: $APP_NAME"
         echo "App ID:   $APP_ID"
         PART='[a-zA-Z][a-zA-Z0-9]*'
@@ -555,7 +555,7 @@ definitions:
     # the file on the build machine only, not in your repository.
     spa_mode: &spa_mode
       name: Lovable (TanStack Start) only - switch to single-page build
-      script: |
+      script: | 
         if ! grep -q '"@tanstack/react-start"' package.json; then
           echo "Not a TanStack Start app, nothing to change."
           exit 0
@@ -587,7 +587,7 @@ definitions:
 
     build_web: &build_web
       name: Build the web app into www
-      script: |
+      script: | 
         rm -rf www
         if grep -q '"@tanstack/react-start"' package.json; then
           # TanStack Start in single-page mode writes the start page
@@ -618,7 +618,7 @@ definitions:
 
     capacitor_config: &capacitor_config
       name: Install Capacitor and create its config if missing
-      script: |
+      script: | 
         # Installed for this build only; package.json in your
         # repository does not change.
         npm install --no-save --no-audit --no-fund \
@@ -666,13 +666,13 @@ workflows:
       - *build_web
       - *capacitor_config
       - name: Create the Android project
-        script: |
+        script: | 
           # Your repository has no android folder, so it is created
           # fresh on every build.
           [ -d android ] || npx cap add android
           npx cap sync android
       - name: Build the debug APK
-        script: |
+        script: | 
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
           cd android && ./gradlew assembleDebug
     artifacts:
@@ -698,11 +698,11 @@ workflows:
       - *build_web
       - *capacitor_config
       - name: Create the iOS project
-        script: |
+        script: | 
           [ -d ios ] || npx cap add ios
           npx cap sync ios
       - name: Add iOS settings Lovable does not create
-        script: |
+        script: | 
           # iOS closes an app that opens the camera or photo library
           # without these explanations. The App Store also asks for the
           # encryption answer and a privacy manifest.
@@ -750,7 +750,7 @@ workflows:
           plutil -p "$PLIST" |
             grep -E "UsageDescription|ITSAppUsesNonExemptEncryption"
       - name: Build the app for the iOS Simulator
-        script: |
+        script: | 
           xcodebuild -project ios/App/App.xcodeproj -scheme App \
             -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
