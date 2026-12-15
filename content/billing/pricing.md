@@ -64,7 +64,7 @@ To buy a self-host license, email [sales@codemagic.io](mailto:sales@codemagic.io
 
 This plan is suitable for individuals working on hobby or indie projects. You can also use this plan for running a proof of concept.
 
-Individuals receive **500 free minutes** per month on macOS M2 machines on a personal account. These 500 free minutes are **reset on the 1st of each month**. Free minutes are not available if you are using a Team. 
+Individuals receive **250 free minutes** per month on macOS M2 machines on a personal account. These 250 free minutes are **reset on the 1st of each month**. Free minutes are not available if you are using a Team. 
 
 You cannot invite collaborators to an individual plan.
 
@@ -72,11 +72,11 @@ To start using Codemagic for free, [sign up here](https://codemagic.io/signup).
 
 #### 2. Buying Additional Minutes
 
-You can enable billing on personal accounts and pay for any additional minutes you want to use. You will still have **500 free build minutes** on macOS M2 VM. To enable billing, proceed [here](https://codemagic.io/billing/user). 
+You can enable billing on personal accounts and pay for any additional minutes you want to use. You will still have **250 free build minutes** on macOS M2 VM. To enable billing, proceed [here](https://codemagic.io/billing/user). 
 
 Postpaid minutes are billed on the first day of the following month in which they were used.
 
-Usage on macOS M2 VM that exceeds 500 minutes is charged at the rate shown below.
+Usage on macOS M2 VM that exceeds 250 minutes is charged at the rate shown below.
 
 Builds on Linux and Windows do not have free build minutes. The per-minute pricing for each instance type is shown below.
 
