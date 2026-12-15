@@ -7,20 +7,11 @@ weight: 85
 
 Codemagic offers multiple build machines with different specifications and pre-installed tools. You can choose between them by specifying the required Xcode version.
 
-## Hardware
-
-- Mac mini M2 `8-Core CPU / 12GB`
-- Mac mini M4 `10-Core CPU / 16GB`
-
-{{<notebox>}}
-Mac Studio M4 Max available on request.
-{{</notebox>}}
-
 ## System
 
-- System version `macOS 27.2.1 (26B131)`
-- Kernel version `Darwin 27.2.0`
-- Disk `294GB (Free Space: 148GB)`
+- System version `macOS 27.3 (26C62)`
+- Kernel version `Darwin 27.3.0`
+- Disk `294GB (Free Space: 147GB)`
 
 ## Xcode versions
 
@@ -244,30 +235,30 @@ Android emulators are unavailable on Apple silicon machines due to the Apple Vir
 ## Other pre-installed tools
 
 - appium `2.19.0`
-- aws `2.43.4`
+- aws `2.43.7`
 - azure-cli `2.94.1`
 - carthage `0.40.0`
 - cocoapods `1.17.0`
 - cordova `12.0.0`
-- curl `8.7.1`
-- ew-cli `1.6.1`
-- fastlane `2.242.0`
-- firebase `15.38.1`
-- gem `4.1.1`
-- gh `2.106.1`
+- curl `8.14.1`
+- ew-cli `1.6.2`
+- fastlane `2.243.0`
+- firebase `15.40.0`
+- gem `4.1.2`
+- gh `2.107.0`
 - git `2.56.1`
 - Google Cloud SDK `502.0.0`
 - gsutil `5.31`
-- homebrew `7.0.20`
+- homebrew `7.0.21`
 - ionic `7.2.1`
 - jq `1.8.2`
-- ktlint `1.8.0`
-- node `26.14.0`
+- ktlint `2.0.0`
+- node `26.15.0`
 - npm `11.21.3`
 - python `3.12.7`
 - python3 `3.12.7`
 - ruby `4.0.10`
-- ssh `10.5p1`
+- ssh `10.6p1`
 - sudo `1.9.17p2`
 - swiftgen `6.6.3`
 - tar `3.5.3`
@@ -276,5 +267,5 @@ Android emulators are unavailable on Apple silicon machines due to the Apple Vir
 - wget `1.25.0`
 - xcbeautify `3.2.1`
 - yarn `4.9.2`
-- yq `4.54.3`
+- yq `4.55.1`
 - zip `3.0`

@@ -7,14 +7,6 @@ weight: 99
 
 Codemagic offers multiple build machines with different specifications and pre-installed tools. You can choose between them by specifying the required Xcode version.
 
-## Hardware
-
-- Mac mini M2 `8-Core CPU / 12GB`
-
-{{<notebox>}}
-Mac mini M4 and Mac Studio M4 Max available on request.
-{{</notebox>}}
-
 ## System
 
 - System version `macOS 15.1.1 (24B91)`
