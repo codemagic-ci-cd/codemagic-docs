@@ -83,7 +83,7 @@ There are many services to choose from, but here are some popular choices:
 
 - [Firebase Test Lab](https://docs.codemagic.io/yaml-testing/firebase-test-lab/)
 - [Emulator.wtf](https://docs.codemagic.io/yaml-testing/emulator-wtf/)
-- [LamdaTest](https://docs.codemagic.io/integrations/lambdatest-integration/)
+- [TestMu AI (formerly LambdaTest)](https://docs.codemagic.io/integrations/lambdatest-integration/)
 
 ## Distributing builds to developers or QA testers
 
