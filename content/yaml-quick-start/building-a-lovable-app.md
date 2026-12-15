@@ -86,7 +86,7 @@ Codemagic builds your app by following the instructions in a file called `codema
 Before you send it, change the two lines marked `CHANGE ME` in the text below:
 
 - **`APP_NAME`** is the name shown under the app icon, for example `"Water Tracker"`. Keep the quotes.
-- **`APP_ID`** is a unique ID for your app. It looks like a web address written backwards, for example `"com.janedoe.watertracker"`. Use only letters and numbers separated by dots, with no spaces or dashes. Choose it carefully: once an app is in a store, its ID can't change.
+- **`APP_ID`** is a unique ID for your app. It looks like a web address written backwards, for example `"com.janedoe.watertracker"`. Use only lowercase letters and numbers separated by dots, with no spaces or dashes. Choose it carefully: once an app is in a store, its ID can't change.
 
 Then:
 
@@ -127,11 +127,11 @@ definitions:
       script: |
         echo "App name: $APP_NAME"
         echo "App ID:   $APP_ID"
-        PART='[a-zA-Z][a-zA-Z0-9]*'
+        PART='[a-z][a-z0-9]*'
         if ! echo "$APP_ID" | grep -Eq "^$PART(\.$PART)+$"; then
           echo "APP_ID '$APP_ID' is not valid."
           echo "Use something like com.yourname.yourapp:"
-          echo "letters and numbers, separated by dots."
+          echo "lowercase letters and numbers, separated by dots."
           exit 1
         fi
 
@@ -151,14 +151,14 @@ definitions:
           exit 0
         fi
         python3 - <<'EOF'
-        import sys
+        import re, sys
         path = "vite.config.ts"
         try:
             text = open(path).read()
         except FileNotFoundError:
             sys.exit("vite.config.ts not found. This step expects "
                      "a Lovable (TanStack Start) project.")
-        if "spa:" in text:
+        if re.search(r"^\s*spa\s*:\s*\{", text, re.M):
             print("Single-page setting already present in "
                   "vite.config.ts, nothing to change.")
             sys.exit(0)
@@ -220,6 +220,12 @@ definitions:
           echo "Using the Capacitor config from your repository:"
           ls capacitor.config.*
           echo "APP_NAME and APP_ID in codemagic.yaml are not used."
+          if ! grep -Eq "webDir[\"']?[[:space:]]*:[[:space:]]*[\"']www[\"']" \
+               capacitor.config.*; then
+            echo "webDir in your Capacitor config must be \"www\"."
+            echo "This build puts your web app in the www folder."
+            exit 1
+          fi
         else
           python3 - <<'EOF'
         import json, os
@@ -239,7 +245,7 @@ workflows:
   android-debug:
     name: Android debug APK
     # The build machine type, see "Build machines" in the guide.
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       vars: *app_settings
@@ -272,7 +278,7 @@ workflows:
   ios-simulator:
     name: iOS simulator app
     # The build machine type, see "Build machines" in the guide.
-    instance_type: mac_mini_m4
+    instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       vars: *app_settings
@@ -375,7 +381,7 @@ None of this changes your project in Lovable or GitHub.
 
 ### Build machines
 
-The Android workflow runs on a Linux machine (`linux_x2`) and the iOS workflow on a Mac mini M4 (`mac_mini_m4`), set by the `instance_type` lines in the file. See [Pricing](../billing/pricing/) for the machine types included in each plan. To use a different one, change the `instance_type` line; see [Instance type](../yaml-basic-configuration/yaml-getting-started/#instance-type) for the values you can use.
+Both workflows run on a Mac mini M2 (`mac_mini_m2`), set by the `instance_type` lines in the file. This is the machine type included in every plan, and Android apps build on it as well as iOS apps. Faster machines, such as `mac_mini_m4` and `linux_x2`, are available for teams and users with billing enabled. To use one, change the `instance_type` line; see [Instance type](../yaml-basic-configuration/yaml-getting-started/#instance-type) for the values you can use and [Pricing](../billing/pricing/) for what each plan includes.
 
 ## Step 5: Build your app in Codemagic
 
@@ -474,16 +480,19 @@ iOS closes any app that asks for the camera or photos without explaining why. Th
 
 **"APP_ID ... is not valid"**
 
-`APP_ID` must look like `com.yourname.yourapp`: letters and numbers separated by dots, no spaces, dashes or other characters.
+`APP_ID` must look like `com.yourname.yourapp`: lowercase letters and numbers separated by dots, no spaces, dashes or other characters. Each part must start with a letter.
 
 **The build can't use the machine type**
 
-If your plan doesn't include `linux_x2` or `mac_mini_m4`, change the `instance_type` lines in `codemagic.yaml` to a machine type it includes. See [Build machines](#build-machines).
+If you changed an `instance_type` line to `mac_mini_m4` or `linux_x2` and the build doesn't start, those machine types need billing enabled. Change the line back to `mac_mini_m2`, or enable billing. See [Build machines](#build-machines).
 
+**"webDir in your Capacitor config must be "www""**
+
+Your repository already has a Capacitor config, and the build uses it instead of creating one. The build puts your web app in a folder called `www`, so set `webDir` to `www` in `capacitor.config.ts` or `capacitor.config.json`.
 
 **Lovable changed `codemagic.yaml`**
 
-If the file on GitHub doesn't match the text in this guide, open it on GitHub, click the pencil icon, replace the whole content with the text from [Complete codemagic.yaml](#complete-codemagicyaml), change the two `CHANGE ME` lines and click **Commit changes**. Lovable picks up the change automatically.
+If the file on GitHub doesn't match the text in this guide, open it on GitHub, click the pencil icon, replace the whole content with the file from [Step 4](#step-4-add-the-build-file) (everything from `# codemagic.yaml` onwards, without the instruction paragraph above it), change the two `CHANGE ME` lines and click **Commit changes**. Lovable picks up the change automatically.
 
 **"Using the Capacitor config from your repository"**
 
@@ -506,262 +515,6 @@ Before you submit to the App Store, check two settings the build file makes for 
 
 Apple also rejects apps that are little more than a website in a wrapper (App Review Guideline 4.2), so make sure your app works well as an app.
 
-
-## Complete codemagic.yaml
-
-This is the same file as in [Step 4](#step-4-add-the-build-file), for reference.
-
-{{< highlight yaml "style=paraiso-dark">}}
-# codemagic.yaml
-# Builds a web app made with Lovable (or a similar AI app builder) into:
-#   - an Android app you can install on a phone (unsigned debug APK)
-#   - an iOS app you can run in the iOS Simulator on a Mac (unsigned)
-#
-# You only need to change the two lines marked CHANGE ME below.
-
-definitions:
-  app_settings: &app_settings
-    # CHANGE ME: the name shown under the app icon.
-    APP_NAME: "Water Tracker"
-    # CHANGE ME: a unique ID for your app, written like a reversed web
-    # address: lowercase letters and numbers, at least one dot, no spaces
-    # or dashes. Pick it once and keep it: app stores use it to tell your
-    # app apart from others.
-    APP_ID: "com.yourname.watertracker"
-    CAPACITOR_VERSION: "9"
-
-  # --- STEPS SHARED BY BOTH WORKFLOWS ---
-  steps:
-    check_settings: &check_settings
-      name: Check app name and ID
-      script: | 
-        echo "App name: $APP_NAME"
-        echo "App ID:   $APP_ID"
-        PART='[a-zA-Z][a-zA-Z0-9]*'
-        if ! echo "$APP_ID" | grep -Eq "^$PART(\.$PART)+$"; then
-          echo "APP_ID '$APP_ID' is not valid."
-          echo "Use something like com.yourname.yourapp:"
-          echo "letters and numbers, separated by dots."
-          exit 1
-        fi
-
-    install_dependencies: &install_dependencies
-      name: Install web dependencies
-      script: npm install --no-audit --no-fund
-
-    # Lovable apps use TanStack Start, which renders pages on a server.
-    # A mobile app has no server, so this step switches the build to
-    # single-page mode. It only runs for TanStack Start apps and changes
-    # the file on the build machine only, not in your repository.
-    spa_mode: &spa_mode
-      name: Lovable (TanStack Start) only - switch to single-page build
-      script: | 
-        if ! grep -q '"@tanstack/react-start"' package.json; then
-          echo "Not a TanStack Start app, nothing to change."
-          exit 0
-        fi
-        python3 - <<'EOF'
-        import sys
-        path = "vite.config.ts"
-        try:
-            text = open(path).read()
-        except FileNotFoundError:
-            sys.exit("vite.config.ts not found. This step expects "
-                     "a Lovable (TanStack Start) project.")
-        if "spa:" in text:
-            print("Single-page setting already present in "
-                  "vite.config.ts, nothing to change.")
-            sys.exit(0)
-        marker = "tanstackStart: {"
-        if marker not in text:
-            sys.exit("Could not find '" + marker + "' in "
-                     "vite.config.ts. The file has changed since this "
-                     "guide was written; add "
-                     "'spa: { enabled: true },' inside tanstackStart "
-                     "yourself.")
-        spa_line = "\n    spa: { enabled: true },"
-        text = text.replace(marker, marker + spa_line, 1)
-        open(path, "w").write(text)
-        print("Added spa: { enabled: true } to vite.config.ts")
-        EOF
-
-    build_web: &build_web
-      name: Build the web app into www
-      script: | 
-        rm -rf www
-        if grep -q '"@tanstack/react-start"' package.json; then
-          # TanStack Start in single-page mode writes the start page
-          # as _shell.html.
-          npx vite build
-          if [ ! -f .output/public/_shell.html ]; then
-            echo "No .output/public/_shell.html."
-            echo "Single-page mode did not take effect."
-            exit 1
-          fi
-          cp -R .output/public www
-          cp www/_shell.html www/index.html
-        else
-          # Other single-page web apps (for example plain Vite + React).
-          npm run build
-          for dir in dist build out; do
-            if [ -f "$dir/index.html" ]; then
-              cp -R "$dir" www
-              break
-            fi
-          done
-          if [ ! -f www/index.html ]; then
-            echo "No index.html in dist, build or out after npm run build."
-            exit 1
-          fi
-        fi
-        ls www
-
-    capacitor_config: &capacitor_config
-      name: Install Capacitor and create its config if missing
-      script: | 
-        # Installed for this build only; package.json in your
-        # repository does not change.
-        npm install --no-save --no-audit --no-fund \
-          "@capacitor/core@^$CAPACITOR_VERSION" \
-          "@capacitor/cli@^$CAPACITOR_VERSION" \
-          "@capacitor/android@^$CAPACITOR_VERSION" \
-          "@capacitor/ios@^$CAPACITOR_VERSION"
-        if ls capacitor.config.* >/dev/null 2>&1; then
-          echo "Using the Capacitor config from your repository:"
-          ls capacitor.config.*
-          echo "APP_NAME and APP_ID in codemagic.yaml are not used."
-        else
-          python3 - <<'EOF'
-        import json, os
-        config = {
-            "appId": os.environ["APP_ID"],
-            "appName": os.environ["APP_NAME"],
-            "webDir": "www",
-        }
-        with open("capacitor.config.json", "w") as f:
-            json.dump(config, f, indent=2)
-        EOF
-          cat capacitor.config.json
-        fi
-
-workflows:
-  # --- ANDROID ---
-  android-debug:
-    name: Android debug APK
-    # The build machine type, see "Build machines" in the guide.
-    instance_type: linux_x2
-    max_build_duration: 60
-    environment:
-      vars: *app_settings
-      node: 24   # Capacitor 9 needs Node.js 24 or newer
-      java: 21   # Capacitor 9 builds Android apps with Java 21
-    cache:
-      cache_paths:
-        - $HOME/.npm
-        - $HOME/.gradle/caches
-    scripts:
-      - *check_settings
-      - *install_dependencies
-      - *spa_mode
-      - *build_web
-      - *capacitor_config
-      - name: Create the Android project
-        script: | 
-          # Your repository has no android folder, so it is created
-          # fresh on every build.
-          [ -d android ] || npx cap add android
-          npx cap sync android
-      - name: Build the debug APK
-        script: | 
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
-          cd android && ./gradlew assembleDebug
-    artifacts:
-      - android/app/build/outputs/apk/debug/*.apk
-
-  # --- iOS ---
-  ios-simulator:
-    name: iOS simulator app
-    # The build machine type, see "Build machines" in the guide.
-    instance_type: mac_mini_m4
-    max_build_duration: 60
-    environment:
-      vars: *app_settings
-      node: 24
-      xcode: latest   # Capacitor 9 needs Xcode 27 or newer
-    cache:
-      cache_paths:
-        - $HOME/.npm
-    scripts:
-      - *check_settings
-      - *install_dependencies
-      - *spa_mode
-      - *build_web
-      - *capacitor_config
-      - name: Create the iOS project
-        script: | 
-          [ -d ios ] || npx cap add ios
-          npx cap sync ios
-      - name: Add iOS settings Lovable does not create
-        script: | 
-          # iOS closes an app that opens the camera or photo library
-          # without these explanations. The App Store also asks for the
-          # encryption answer and a privacy manifest.
-          PLIST=ios/App/App/Info.plist
-          CAMERA_TEXT="$APP_NAME uses the camera so you can take photos."
-          PHOTOS_TEXT="$APP_NAME lets you choose photos from your library."
-          plutil -replace NSCameraUsageDescription \
-            -string "$CAMERA_TEXT" "$PLIST"
-          plutil -replace NSPhotoLibraryUsageDescription \
-            -string "$PHOTOS_TEXT" "$PLIST"
-          plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$PLIST"
-          cat > ios/App/App/PrivacyInfo.xcprivacy <<'XML'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-            "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>NSPrivacyTracking</key>
-            <false/>
-            <key>NSPrivacyTrackingDomains</key>
-            <array/>
-            <key>NSPrivacyCollectedDataTypes</key>
-            <array/>
-            <key>NSPrivacyAccessedAPITypes</key>
-            <array/>
-          </dict>
-          </plist>
-          XML
-          # Add the privacy manifest to the app target so it is copied
-          # into the app.
-          ruby -e '
-            require "xcodeproj"
-            name = "PrivacyInfo.xcprivacy"
-            project = Xcodeproj::Project.open("ios/App/App.xcodeproj")
-            target = project.targets.find { |t| t.name == "App" }
-            abort("App target not found") unless target
-            group = project.main_group.find_subpath("App", false)
-            abort("App group not found") unless group
-            file = group.files.find { |f| f.path == name }
-            file ||= group.new_file(name)
-            target.resources_build_phase.add_file_reference(file, true)
-            project.save
-          '
-          plutil -lint "$PLIST" ios/App/App/PrivacyInfo.xcprivacy
-          plutil -p "$PLIST" |
-            grep -E "UsageDescription|ITSAppUsesNonExemptEncryption"
-      - name: Build the app for the iOS Simulator
-        script: | 
-          xcodebuild -project ios/App/App.xcodeproj -scheme App \
-            -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          mkdir -p out
-          ditto -c -k --sequesterRsrc --keepParent \
-            build/Build/Products/Debug-iphonesimulator/App.app \
-            out/ios-simulator-app.zip
-    artifacts:
-      - out/ios-simulator-app.zip
-{{< /highlight >}}
 
 ## Further reading
 
