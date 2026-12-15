@@ -7,12 +7,6 @@ weight: 1
 ---
 
 
-## Hardware
-
-- Linux X2 virtual machine: `8 vCPUs, 32 GB memory`
-- Linux X4 virtual machine: `16 vCPUs, 64 GB memory`
-
-
 ## System
 
 - System version `Ubuntu 24.04.4 LTS`

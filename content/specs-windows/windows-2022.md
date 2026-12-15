@@ -6,10 +6,6 @@ aliases:
 weight: 1
 ---
 
-## Hardware
-
-- Windows virtual machine: `8 vCPUs, 32 GB memory`
-
 ## System
 
 - System version `Microsoft Windows Server 2022 Datacenter (OS Build 20348.643)`
