@@ -96,13 +96,14 @@ Then:
    Lovable may turn a long paste into an attachment and show **Paste attached**. That's fine. Type a short message next to it, such as `Please do what the attached text says.`, and send.
 
 
+{{< highlight yaml "style=paraiso-dark">}}
+
 Create a new file named codemagic.yaml in the root folder of this
 project, next to package.json. Put exactly the content below into it,
 character for character. Don't change, reformat or shorten it, and
 don't change any other file. The file is only used by an external build
 service, not by the app.
 
-{{< highlight yaml "style=paraiso-dark">}}
 # codemagic.yaml
 # Builds a web app made with Lovable (or a similar AI app builder) into:
 #   - an Android app you can install on a phone (unsigned debug APK)
@@ -417,7 +418,7 @@ The build page shows each step as it runs. When the build is finished, the files
 
 {{< tab header="Android" >}}
 {{<markdown>}}
-On an Android phone 
+**On an Android phone**
 
 1. On your phone, open [codemagic.io](https://codemagic.io) in the browser and sign in.
 2. Open the finished **Android debug APK** build and tap **app-debug.apk** under **Artifacts** to download it.
