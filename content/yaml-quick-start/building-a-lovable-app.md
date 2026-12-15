@@ -95,13 +95,14 @@ Then:
 
    Lovable may turn a long paste into an attachment and show **Paste attached**. That's fine. Type a short message next to it, such as `Please do what the attached text says.`, and send.
 
-{{< highlight text "style=paraiso-dark">}}
+
 Create a new file named codemagic.yaml in the root folder of this
 project, next to package.json. Put exactly the content below into it,
 character for character. Don't change, reformat or shorten it, and
 don't change any other file. The file is only used by an external build
 service, not by the app.
 
+{{< highlight yaml "style=paraiso-dark">}}
 # codemagic.yaml
 # Builds a web app made with Lovable (or a similar AI app builder) into:
 #   - an Android app you can install on a phone (unsigned debug APK)
@@ -124,7 +125,7 @@ definitions:
   steps:
     check_settings: &check_settings
       name: Check app name and ID
-      script: |
+      script: | 
         echo "App name: $APP_NAME"
         echo "App ID:   $APP_ID"
         PART='[a-z][a-z0-9]*'
@@ -145,7 +146,7 @@ definitions:
     # the file on the build machine only, not in your repository.
     spa_mode: &spa_mode
       name: Lovable (TanStack Start) only - switch to single-page build
-      script: |
+      script: | 
         if ! grep -q '"@tanstack/react-start"' package.json; then
           echo "Not a TanStack Start app, nothing to change."
           exit 0
@@ -177,7 +178,7 @@ definitions:
 
     build_web: &build_web
       name: Build the web app into www
-      script: |
+      script: | 
         rm -rf www
         if grep -q '"@tanstack/react-start"' package.json; then
           # TanStack Start in single-page mode writes the start page
@@ -208,7 +209,7 @@ definitions:
 
     capacitor_config: &capacitor_config
       name: Install Capacitor and create its config if missing
-      script: |
+      script: | 
         # Installed for this build only; package.json in your
         # repository does not change.
         npm install --no-save --no-audit --no-fund \
@@ -262,13 +263,13 @@ workflows:
       - *build_web
       - *capacitor_config
       - name: Create the Android project
-        script: |
+        script: | 
           # Your repository has no android folder, so it is created
           # fresh on every build.
           [ -d android ] || npx cap add android
           npx cap sync android
       - name: Build the debug APK
-        script: |
+        script: | 
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
           cd android && ./gradlew assembleDebug
     artifacts:
@@ -294,11 +295,11 @@ workflows:
       - *build_web
       - *capacitor_config
       - name: Create the iOS project
-        script: |
+        script: | 
           [ -d ios ] || npx cap add ios
           npx cap sync ios
       - name: Add iOS settings Lovable does not create
-        script: |
+        script: | 
           # iOS closes an app that opens the camera or photo library
           # without these explanations. The App Store also asks for the
           # encryption answer and a privacy manifest.
@@ -346,7 +347,7 @@ workflows:
           plutil -p "$PLIST" |
             grep -E "UsageDescription|ITSAppUsesNonExemptEncryption"
       - name: Build the app for the iOS Simulator
-        script: |
+        script: | 
           xcodebuild -project ios/App/App.xcodeproj -scheme App \
             -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
@@ -413,8 +414,10 @@ The build page shows each step as it runs. When the build is finished, the files
 ## Step 6: Try your app
 
 {{< tabpane >}}
+
 {{< tab header="Android" >}}
-**On an Android phone**
+{{<markdown>}}
+On an Android phone 
 
 1. On your phone, open [codemagic.io](https://codemagic.io) in the browser and sign in.
 2. Open the finished **Android debug APK** build and tap **app-debug.apk** under **Artifacts** to download it.
@@ -429,10 +432,11 @@ You can also download the `.apk` on your computer and send it to your phone, for
 1. Install [Android Studio](https://developer.android.com/studio) and open it.
 2. Open **Device Manager**, create a virtual device if there isn't one, and start it. A virtual phone appears.
 3. Download **app-debug.apk** from the build page and drag it onto the virtual phone. It installs, and its icon appears in the app list.
-
+{{</markdown>}}
 {{< /tab >}}
 
 {{< tab header="iOS Simulator (Mac)" >}}
+{{<markdown>}}
 The iOS Simulator is part of Xcode, Apple's app-building program, and it only runs on a Mac. If you don't have a Mac, use the Android build for now, or see [What comes next](#what-comes-next) for putting your app on a real iPhone.
 
 1. Install **Xcode** from the Mac App Store and open it once. If it offers to install iOS components or a simulator, accept. This is a large download.
@@ -441,7 +445,7 @@ The iOS Simulator is part of Xcode, Apple's app-building program, and it only ru
 4. Double-click the downloaded file to unzip it. You get a file called **App.app**.
 5. Drag **App.app** onto the virtual iPhone. Your app's icon appears on its home screen.
 6. Click the icon to open the app.
-
+{{</markdown>}}
 {{< /tab >}}
 {{< /tabpane >}}
 
