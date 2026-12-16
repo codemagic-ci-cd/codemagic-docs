@@ -44,17 +44,17 @@ A build is **waiting** when it already has a concurrency slot and Codemagic is g
 
 See [Build statuses](/yaml-running-builds/build-statuses/) for the full list of statuses.
 
-## I have used up my 500 free build minutes. How can I continue using the service?
+## I have used up my 250 free build minutes. How can I continue using the service?
 The free build minutes are renewed at the start of each month. However, you can [enable billing](https://docs.codemagic.io/billing/billing/#enabling-billing) at any point and continue using the service at our standard prices in the meantime.
 
 ## Our company policy requires that Codemagic register as a vendor with third parties, sign an NDA, or fill out a security questionnaire. Is this possible?
 If you require any of the listed advanced account services, they are available as part of our Enterprise plan. Find out more about [Enterprise plan benefits](https://codemagic.io/enterprise/).
 
-## Do Teams get 500 free build minutes?
+## Do Teams get 250 free build minutes?
 Free build minutes are reserved for personal and hobby projects on Personal accounts. 
 
-## If I enable Billing for my Personal account, will I still get the 500 free minutes?
-Yes, you will always receive 500 free build minutes on a Personal account, even if billing is enabled.
+## If I enable Billing for my Personal account, will I still get the 250 free minutes?
+Yes, you will always receive 250 free build minutes on a Personal account, even if billing is enabled.
 
 ## Does it cost extra to build white-label apps?
 Because of the great freedom it offers in customizing your CI/CD workflows, Codemagic is a great choice for building white-label apps. Whether you want to utilize our REST API or the possibility to configure advanced Bash or Python scripts, Codemagic has you covered out of the box and without any extra costs.
