@@ -14,7 +14,7 @@ To get started with [Dart Code Metrics](https://dcm.dev/), you need an API key a
 2. Open your Codemagic app settings, and go to the **Environment variables** tab.
 3. Enter the desired **_Variable name_**, e.g. `DCM_KEY`.
 4. Copy and paste the API key string as **_Variable value_**.
-5. Enter the variable group name, e.g. **_dcm_credntials_**. Click the button to create the group.
+5. Enter the variable group name, e.g. **_dcm_credentials_**. Click the button to create the group.
 6. Make sure the **Secret** option is selected.
 7. Click the **Add** button to add the variable.
 8. Repeat the above process for `DCM_EMAIL_ID`.
@@ -23,7 +23,7 @@ To get started with [Dart Code Metrics](https://dcm.dev/), you need an API key a
 {{< highlight yaml "style=paraiso-dark">}}
   environment:
     groups:
-      - dcm_credntials
+      - dcm_credentials
 {{< /highlight >}}
 
 ## Configuring DCM Rules with `analysis_options.yaml`
@@ -63,6 +63,7 @@ scripts:
     script: | 
       brew tap CQLabs/dcm
       export HOMEBREW_NO_AUTO_UPDATE=1
+      brew trust CQLabs/dcm
       brew install dcm
   - name: Install flutter packages
     script: flutter pub get

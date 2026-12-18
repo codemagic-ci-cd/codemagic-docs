@@ -7,7 +7,7 @@ weight: 1
 aliases: /code-signing/ios-code-signing
 ---
 
-Code signing is required by Apple for integrating app services, installing your iOS app on real devices, and for uploading it to App Store Connect so that it can be distributed through TestFlight or App Store. It enables to identify who developed the app and ensure that all the changes to the app come from you or your team.
+Code signing is required by Apple for integrating app services, installing your iOS app on real devices, and for uploading it to App Store Connect so that it can be distributed through TestFlight or App Store. It enables you to identify who developed the app and ensure that all the changes to the app come from you or your team.
 
 To receive a signed `.ipa` file of your app on Codemagic, you need to set up code signing.
 
@@ -24,7 +24,7 @@ The signing certificates — development or distribution — help to identify wh
 A provisioning profile — development or distribution — contains information about the app ID, the devices on which the app can be installed and the certificates that can be used for signing the app. Note that if your app contains app extensions, you need an additional provisioning profile for each app extension.
 
 {{<notebox >}} 
-**Note:** With **automatic code signing**, Codemagic will create both the certificate and the provisioning profile for you on your behalf without requiring a Mac.
+**Note:** With **automatic code signing**, Codemagic will create both the certificate and the provisioning profile on your behalf without requiring a Mac.
 
 With **manual code signing**, you need to upload the signing files manually.
 {{</notebox>}}

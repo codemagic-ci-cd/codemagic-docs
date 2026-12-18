@@ -6,7 +6,8 @@
 {{ end }}
 {{ with .Description }}
 <p class="description">{{.}}</p>
-{{ end }} {{ with .Params.StartLineBreak }}
+{{ end }}
+{{ with .Params.StartLineBreak }}
 <br />
 {{ end }} {{ partial "content" . }} {{ with .TableOfContents }}
 <aside id="toc" data-js-toc>
@@ -21,6 +22,7 @@
         {{ .Render "head" }}
     </head>
     <body class="page page--article">
+        {{ partial "agent-directive" . }}
         {{ partial "header" . }}
         <div id="content-wrap" data-js-content-wrap class="inner">
             <aside id="sidebar-positioner" data-js-sidebar-positioner></aside>
@@ -34,6 +36,7 @@
                     {{ block "main" . }}{{ end }}
                     <!---->
                     {{ with .Params.exclude }}
+                    {{ partial "footer-landing" }}
                     {{ else }}
                     {{ partial "help-footer" }}
                     {{ end }}
@@ -41,10 +44,6 @@
                 {{ with .Params.exclude }}
                 {{ else }}
                 <footer id="footer">{{ partial "footer" . }}</footer>
-                {{ end }}
-                {{ with .Params.exclude }}
-                {{ partial "footer-landing" }}
-                {{ else }}
                 {{ end }}
             </div>
         </div>

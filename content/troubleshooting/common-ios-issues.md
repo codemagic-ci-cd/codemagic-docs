@@ -31,7 +31,7 @@ When App Store Connect is not correctly set up, users might encounter an error m
 
 {{<collapsible title="Causes and solutions" id="error-creating-authentication-sessions-solution" >}}
 ###### Cause
-The most common reason for this error message is using your Apple ID password instead of [app-specific password](https://support.apple.com/en-us/HT204397) in App Store Connect publishing settings.
+The most common reason for this error message is using your Apple ID password instead of an [app-specific password](https://support.apple.com/en-us/HT204397) in App Store Connect publishing settings.
 ###### Solution
 Publishing iOS apps with **app-specific-password** is deprecated, refer to the documentation [here](https://docs.codemagic.io/yaml-publishing/app-store-connect/) that explains how to publish iOS apps to App Store Connect.
 
@@ -147,7 +147,7 @@ The error usually occurs if the deployment target set in Podfile is lower than r
 
 {{< highlight bash "style=paraiso-dark">}}
 # Uncomment the next line to define a global platform for your project
-platform :ios, '10.0'
+platform :ios, '13.0'
 target 'Runner' do
   # Comment the next line if you don't want to use dynamic frameworks
   use_frameworks!
@@ -155,7 +155,7 @@ target 'Runner' do
 end
 {{< /highlight >}}
 
-* Check the Podfile and make sure that `platform :ios, '10.0'` is set to `10.0` or above as required by dependencies.
+* Check the Podfile and make sure that `platform :ios, '13.0'` is set to `13.0` or above as required by dependencies.
 * Confirm if `IPHONEOS_DEPLOYMENT_TARGET` is set to 9.0 or above
 
 {{< /collapsible >}}
@@ -202,7 +202,7 @@ Builds not starting at all even though the team has access to the `mac_mini_m2` 
 
 {{<collapsible title="Solution" id="mac-m2-builds-not-starting-solution" >}}
 ###### Solution
-This error occurs on M2 machines when the `xcode` property is set to a version that is not supported. Please configure your workflow to use Xcode version 15 or above.
+This error occurs on M2 machines when the `xcode` property is set to a version that is not supported. Please configure your workflow to use a supported Xcode version. See the available versions on the [Codemagic macOS build machine specs](../specs/versions-macos/) page.
 
 {{< /collapsible >}}
 
@@ -214,7 +214,7 @@ Builds are intermittently failing without a clear reason.
 
 {{<collapsible title="Solution" id="mac-m2-builds-failing-intermittently-solution" >}}
 ###### Solution
-This issue can be caused by an earlier version of Xcode. Please use version `13.4.1` or newer, if possible.
+This issue can be caused by an outdated version of Xcode. Please use the latest Xcode version available on Codemagic, if possible.
 
 {{< /collapsible >}}
 
@@ -251,7 +251,7 @@ Error (Xcode): Signing for "XXX" requires a development team. Select a developme
 ###### Solution
 This issue has been fixed on the stable channel in **Flutter 3.3.3**.
 
-However, if you would like to continue previous versions of Flutter you can open `ios/Podfile` and add the following at the end of it:
+However, if you would like to continue using previous versions of Flutter you can open `ios/Podfile` and add the following at the end of it:
 
 {{< highlight yaml "style=paraiso-dark">}}
 post_install do |installer|
@@ -420,5 +420,28 @@ This means that in the ios_signing section of your YAML configuration, you are r
 ###### Solution
 Go to **Settings** > **Code signing identities** > **iOS Provisioning profiles**
 and make sure a valid profile for your bundle identifier and distribution type exists.
+
+{{< /collapsible >}}
+
+### JSON-based project.xcproj is not yet supported
+
+###### Description
+
+When building an Xcode project that uses the JSON-based `.xcproj` project configuration format (Xcode 27.0 or later), the build log shows the following warning:
+
+    JSON-based project.xcproj is not yet supported. Converting *.xcodeproj/project.xcproj to *.xcodeproj/project.pbxproj using `xcodebuild -convert-project`
+
+{{<collapsible title="Causes and solutions" id="json-xcproj-not-supported-solution" >}}
+###### Cause
+
+Your project uses the new JSON-based `.xcproj` format instead of the older `.pbxproj` format. This happens if the project was created with Xcode 27.2 which uses this format by default, or if an older project was migrated to the new format.
+
+Codemagic tooling doesn't support the `.xcproj` format yet. To read your project configuration and apply the correct code signing settings, it temporarily converts the project to the `.pbxproj` format during the build.
+
+###### Solution
+
+No action is required. The conversion happens only on the build machine and doesn't change your repository.
+
+Read more about the Xcode project configuration file format changes in the [Apple documentation](https://developer.apple.com/documentation/xcode/updating-your-xcode-project-configuration-file-format).
 
 {{< /collapsible >}}

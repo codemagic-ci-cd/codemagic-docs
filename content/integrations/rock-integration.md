@@ -130,7 +130,7 @@ When the `ios_signing` block references these by name in `codemagic.yaml`, Codem
 
 ### App Store Connect API Key
 In the Codemagic UI, go to **Teams → your team → Team integrations → Developer Portal** and click **Connect**. Upload your .p8 API key file and provide the associated Key ID and Issuer ID. Give the integration a name, for example `app_store_connect_key`.
-Once connected, reference it in your workflow with the integrations: block — no API key environment variables are needed in the 
+Once connected, reference it in your workflow with the integrations: block — no API key environment variables are needed in the workflow.
 
 {{< highlight yaml "style=paraiso-dark">}}
   integrations:
@@ -212,7 +212,7 @@ workflows:
 
     publishing:
       google_play:
-        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
         track: internal
       email:
         recipients:
@@ -427,7 +427,7 @@ Outputs are placed under `.rock/cache/ios/package/` (`.xcframework`) and `.rock/
 | `CM_KEY_PASSWORD` | auto (android_signing) | Android release | Key password |
 | `CERTIFICATE_PATH` | auto (ios_signing) | iOS release | Path to `.p12` on build machine |
 | `PROVISIONING_PROFILE_PATH` | auto (ios_signing) | iOS release | Path to `.mobileprovision` |
-| `GCLOUD_SERVICE_ACCOUNT_CREDENTIALS` | env group | Android publishing | Google Play service account JSON |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS` | env group | Android publishing | Google Play service account JSON |
 
 ---
 

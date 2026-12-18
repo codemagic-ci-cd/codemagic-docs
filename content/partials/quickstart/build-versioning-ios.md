@@ -21,6 +21,6 @@ workflows:
           LATEST_BUILD_NUMBER=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID")
           agvtool new-version -all $(($LATEST_BUILD_NUMBER + 1))
       - name: Build ipa for distribution
-      script: | 
-        # build command
+        script: | 
+          # build command
 {{< /highlight >}}

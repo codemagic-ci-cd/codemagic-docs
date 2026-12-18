@@ -41,24 +41,26 @@ scripts:
           -PversionCode=$UPDATED_BUILD_NUMBER \
           -PversionName=1.0.$UPDATED_BUILD_NUMBER
 {{< /highlight >}}
-8. Modify the `android/app/build.gradle` file to get the build number values and apply them:
-{{< highlight kotlin "style=paraiso-dark">}}
+8. Read the values in your app module's Gradle file. The build script above passes them as `-PversionCode` and `-PversionName`; local builds without these properties fall back to `1` and `1.0`.
 
-// get version code from the specified property argument `-PversionCode` during the build call
-def getMyVersionCode = { ->
-    return project.hasProperty('versionCode') ? versionCode.toInteger() : -1
-}
-
-// get version name from the specified property argument `-PversionName` during the build call
-def getMyVersionName = { ->
-    return project.hasProperty('versionName') ? versionName : "1.0"
-}
-
-....
+If your project uses `android/app/build.gradle` (Groovy):
+{{< highlight groovy "style=paraiso-dark">}}
 android {
-    ....
     defaultConfig {
         ...
-        versionCode getMyVersionCode()
-        versionName getMyVersionName()
+        versionCode((project.findProperty('versionCode') ?: '1').toInteger())
+        versionName((project.findProperty('versionName') ?: '1.0').toString())
+    }
+}
+{{< /highlight >}}
+
+If your project uses `android/app/build.gradle.kts` (Kotlin DSL):
+{{< highlight kotlin "style=paraiso-dark">}}
+android {
+    defaultConfig {
+        ...
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "1.0"
+    }
+}
 {{< /highlight >}}

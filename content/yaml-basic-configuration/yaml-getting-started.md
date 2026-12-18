@@ -278,12 +278,12 @@ environment:
   flutter: stable   # Define the channel name, version (e.g. v1.13.4), or fvm for Flutter Version Management
   xcode: latest     # Define latest, edge or version (e.g. 11.2)
   ubuntu: 24.04     # Define the OS version for Linux builds (e.g. 24.04)
-  cocoapods: 1.9.1  # Define default or version
-  node: 12.14.0     # Define default, latest, current, lts, carbon (or another stream), nightly or version
-  npm: 6.13.7       # Define default, latest, next, lts or version
-  ndk: r21d         # Define default or revision if supported (e.g. r26) or full version (e.g. 26.1.10909125)
-  java: 1.8         # Define default, or platform version (e.g. 11)
-  ruby: 2.7.2       # Define default or version (macOS only)
+  cocoapods: default # Define default or version
+  node: lts         # Define default, latest, current, lts, carbon (or another stream), nightly or version
+  npm: default      # Define default, latest, next, lts or version
+  ndk: r27          # Define default or revision if supported (e.g. r27) or full version (e.g. 27.0.12077973)
+  java: 17          # Define default, or platform version (e.g. 17)
+  ruby: default     # Define default or version (macOS only)
 {{< /highlight >}}
 
 Currently, only the above-mentioned software versions can be customized via the environment section in the yaml file. If a different software version needs to be customized, then it may require a different approach depending upon use cases.
@@ -325,7 +325,7 @@ environment:
 
 {{<notebox>}}
 
-**Note:** Caching `$HOME/Library/Developer/Xcode/DerivedData` won't help speed up iOS builds with Xcode 10.2 or later.
+**Note:** Caching `$HOME/Library/Developer/Xcode/DerivedData` won't help speed up iOS builds.
 
 {{</notebox>}}
 
@@ -356,6 +356,7 @@ You can read more about configuring caching for your builds and its usage limits
 A branch pattern can match the name of a particular branch, or you can use wildcard symbols to create a pattern that matches several branches. Note that for **pull request builds**, you have to specify whether the watched branch is the source or the target of the pull request.
 
 To avoid running builds on outdated commits, you can set `cancel_previous_builds` to automatically cancel all ongoing and queued builds triggered by webhooks on push or pull request commit when a more recent build has been triggered for the same branch.
+Use `cancel_phases` to cancel only builds that are still waiting in the queue, see [Build triggers](../yaml-running-builds/starting-builds-automatically/#build-triggers).
 
 {{< highlight yaml "style=paraiso-dark">}}
 triggering:
@@ -381,7 +382,10 @@ triggering:
       include: false
     - pattern: included-tag
       include: true
-  cancel_previous_builds: false  # Set to `true` to automatically cancel outdated webhook builds
+  cancel_previous_builds: false  # Set to `true` to automatically cancel outdated webhook builds, both pending and running
+  cancel_phases:                 # Optional, restricts which outdated builds are cancelled; omit to cancel both
+    - pending                    # Builds waiting in the queue for a build machine
+    - running                    # Builds already assigned a build machine
 {{< /highlight >}}
 
 {{<notebox>}}For information about using API calls to trigger builds, look [here](../rest-api/overview/).{{</notebox>}}
@@ -450,7 +454,15 @@ There are several things to keep in mind about patterns:
 
 ### Publishing
 
-Codemagic has a number of integrations for publishing but you can also publish elsewhere with custom scripts. See the options under the [Publishing section](../publishing-yaml/distribution/).
+Codemagic has built-in integrations for publishing to app stores, distributing builds to testers, and sending build notifications that are configured under the `publishing` section in codemagic.yaml. For example:
+
+- **Publishing to the stores**: [App Store Connect](../yaml-publishing/app-store-connect/), [Google Play](../yaml-publishing/google-play/), and more
+- **Build distribution**: [Firebase App Distribution](../yaml-distributing/firebase-app-distribution/), [tester groups](../yaml-distributing/tester-groups/), and more
+- **Notifications**: [email](../yaml-notification/email/), [Slack](../yaml-notification/slack/), and more
+
+See the **Publishing to the stores**, **Build distribution**, and **Notifications** sections for the full list.
+
+If there's no built-in integration for your target, you can publish almost anywhere with custom scripts. Publishing scripts are regular shell scripts, so you can upload artifacts to any service you can reach with a CLI tool or an HTTP request. See [post-publish scripts](../yaml-distributing/post-publish/) for examples.
 
 Note that by default the publishing scripts are run regardless of the build status. You can specify additional conditions with if statements.
 

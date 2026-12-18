@@ -9,8 +9,13 @@ aliases: [../code-signing-yaml/signing, /code-signing-yaml/signing-ios, code-sig
 
 All iOS applications have to be digitally signed before they can be installed on real devices or made available to the public.
 
+{{<notebox>}}
+**Note:** This guide covers iOS code signing using Codemagic's **Code Signing Identities** — uploading certificates and provisioning profiles to the Codemagic UI once and reference them in `codemagic.yaml`.
 
-<br> 
+If you prefer to use CLI tools in your build scripts to manage code signing resources, see [Alternative code signing methods](../yaml-code-signing/alternative-code-signing-methods).
+{{</notebox>}}
+
+<br>
 
 {{< youtube idRJZxVafY0 >}}
 
@@ -75,7 +80,7 @@ When defining the bundle identifier `com.example.id`, Codemagic will fetch any u
 
 ### Fetching specific files by reference names
 
-For a more advanced configuration, it is possible to pick out specific uploaded profiles and certificates for Codemagic to fetch during the build. To do so, list the references of the uploaded files under the `provisioning_profiles` and `certificates` fields, respectively. Note than when fetching individual files, the fields `distribution_type` and `bundle_identifier` are not allowed.
+For a more advanced configuration, it is possible to pick out specific uploaded profiles and certificates for Codemagic to fetch during the build. To do so, list the references of the uploaded files under the `provisioning_profiles` and `certificates` fields, respectively. Note that when fetching individual files, the fields `distribution_type` and `bundle_identifier` are not allowed.
 
 Steps `Initialize keychain` & `Add certificates to keychain` scripts are not required as those are automatically fetched during the build process.
 

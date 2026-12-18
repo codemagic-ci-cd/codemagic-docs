@@ -6,10 +6,9 @@ aliases:
 ---
 
 ## Where are the build servers located?
-Codemagic build servers are all based in US:
+Codemagic build servers are all based in the US:
 - Milwaukee
 - Phoenix
-- Las Vegas
 
 ## Will Codemagic make permanent changes to my project?
 Codemagic uses your source control system, such as GitHub, Bitbucket, or Gitlab, to get read-only access to the CI/CD features, such as list branches, set webhooks, get the latest commit information, update commit/PR statuses, etc. 
@@ -38,22 +37,24 @@ Codemagic allows you a lot of freedom and flexibility in choosing your tools and
 
 If you are building a Flutter project using Codemagic Workflow Editor, you can select the required versions for Flutter, Xcode, and CocoaPods directly from a dropdown list within the **Build** section.
 
-## Why is my build shown as ‘queued’ and when will it start?
-Depending on your concurrency settings, you may be able to run up to 3 builds in parallel on the standard plan. If any additional builds are triggered, they will wait in queue for one of the active builds to finish. If you need more than 3 parallel builds, additional concurrencies are available for purchase.
+## Why is my build shown as ‘queued’ or ‘waiting’ and when will it start?
+A build is **queued** when your team is already running as many builds as its concurrency settings allow. Depending on your concurrency settings, you may be able to run up to 3 builds in parallel on the standard plan. If any additional builds are triggered, they will wait in queue for one of the active builds to finish. If you need more than 3 parallel builds, additional concurrencies are available for purchase. To start an urgent build ahead of your team's other queued builds, use [priority builds](/yaml-running-builds/priority-builds/).
 	
-Builds can also be queued if there is a temporary spike in network traffic or a hardware issue in one of the data centers. However, these issues are normally resolved in a matter of minutes. Should you experience a longer delay, please contact our support team.
+A build is **waiting** when it already has a concurrency slot and Codemagic is getting a build machine for it. This usually takes only a moment, but builds can wait longer if there is a temporary spike in network traffic or a hardware issue in one of the data centers. However, these issues are normally resolved in a matter of minutes. Should you experience a longer delay, please contact our support team.
 
-## I have used up my 500 free build minutes. How can I continue using the service?
+See [Build statuses](/yaml-running-builds/build-statuses/) for the full list of statuses.
+
+## I have used up my 250 free build minutes. How can I continue using the service?
 The free build minutes are renewed at the start of each month. However, you can [enable billing](https://docs.codemagic.io/billing/billing/#enabling-billing) at any point and continue using the service at our standard prices in the meantime.
 
 ## Our company policy requires that Codemagic register as a vendor with third parties, sign an NDA, or fill out a security questionnaire. Is this possible?
 If you require any of the listed advanced account services, they are available as part of our Enterprise plan. Find out more about [Enterprise plan benefits](https://codemagic.io/enterprise/).
 
-## Do Teams get 500 free build minutes?
+## Do Teams get 250 free build minutes?
 Free build minutes are reserved for personal and hobby projects on Personal accounts. 
 
-## If I enable Billing for my Personal account, will I still get the 500 free minutes?
-Yes, you will always receive 500 free build minutes on a Personal account, even if billing is enabled.
+## If I enable Billing for my Personal account, will I still get the 250 free minutes?
+Yes, you will always receive 250 free build minutes on a Personal account, even if billing is enabled.
 
 ## Does it cost extra to build white-label apps?
 Because of the great freedom it offers in customizing your CI/CD workflows, Codemagic is a great choice for building white-label apps. Whether you want to utilize our REST API or the possibility to configure advanced Bash or Python scripts, Codemagic has you covered out of the box and without any extra costs.
@@ -64,7 +65,7 @@ Most definitely. The annual subscription grants you 2 months of free usage for t
 ## What’s an Enterprise plan?
 The Enterprise plan offers the same superb quality service you have come to expect from Codemagic but enhanced with additional customization options. This plan is recommended if you need to go through a security compliance process, vendor registration or have special requirements such as an NDA, DPA, dedicated hosts, custom base images, or other account management services. Enterprise customers are also able to authenticate using SSO.
 
-## How's a dedicated host different from shared hosts
+## How's a dedicated host different from shared hosts?
 
 The common pool operates on shared hardware, where the physical machine resources are shared between two virtual machines. During peak periods, up to two VMs may be deployed on a single host. 
 

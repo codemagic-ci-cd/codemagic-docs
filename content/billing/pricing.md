@@ -4,49 +4,67 @@ description: An overview of Codemagic pricing
 weight: 2
 ---
 
-## React Native CodePush
+## Codemagic Patch for React Native OTA updates
 
-React Native CodePush is available to teams via two subscription models: Pay-as-you-go (billed monthly per successful install) or Fixed-price plan (pay up-front per Monthly Active Users).
+Codemagic Patch for Over-the-air React Native updates is free for up to 100K Monthly Active Users (MAU), no subscription required. If you need more, you only pay for MAU above 100K. The first 100K stay free on every plan.
 
-### Pay-as-you-go
+### Managed Patch server pricing
 
-This is a flexible, usage-based plan charged on the number of successful installs per month.
-
-You are charged $1 for every 2,500 installs (or fewer), with a minimum charge of $1.
-
-You are billed on the 1st of each month for the previous month's usage.
-
-### Fixed price
-
-CodePush (Over-the-Air updates) for React Native projects is priced as follows: 
-
-1. $99/month per 100k Monthly Active Users (MAU)
-2. No limit on updates and bandwidth
-3. We can offer up to 12 months up front payment, otherwise billing is monthly. Invoicing is available starting 1M MAU.
+1. First 100K MAU: free, no subscription required.
+2. Above 100K MAU: $99/month for each additional block of up to 100K MAU.
+3. No limit on updates and bandwidth.
+4. Billing is monthly, or up to 12 months paid up front. Invoicing is available starting 1M MAU.
 
 {{<notebox>}}
-🔔 Annual subscriptions get 2 months of free usage discount.
+🔔 Annual subscriptions get a 10% discount.
 {{</notebox>}}
 
-| Monthly Active Users (MAUs) | Monthly price (USD) | Yearly price (USD)   |
-|-----------------------------|---------------------|----------------------|
-| 10,000                      | $99                 | $990                 |
-| 100,000                     | $99                 | $990                 |
-| 150,000                     | $198                | $1,980               |
-| 500,000                     | $495                | $4,950               |
-| 1,000,000                   | $990                | $9,900               | 
-| 2,000,000                   | $1,980              | $19,800              |
-| 5,000,000                   | $4,950              | $49,500              |
-| 10,000,000                  | $9,900              | $99,000              |
+<div class="table-wrap">
 
-## CI/CD
+| Monthly Active Users (MAUs) | Monthly price (USD) | Yearly price (USD) |
+| -------------------------- | ------------------ | ----------------- |
+| 1–100,000                  | Free               | Free              |
+| 200,000                    | $99                | $1,069         |
+| 300,000                    | $198               | $2,138         |
+| 400,000                    | $297               | $3,207         |
+| 500,000                    | $396               | $4,276         |
+| 1,000,000                  | $891               | $9,622         |
+| 2,000,000                  | $1,881             | $20,314        |
+| 5,000,000                  | $4,851             | $52,390        |
+| 10,000,000                 | $9,801             | $105,850       |
+
+</div>
+
+### Self-hosted Patch pricing
+
+You can self-host Codemagic Patch for free while you stay at or below 1M Monthly Active Users (unique devices that request an update in a calendar month). Above that, you need a commercial license from Codemagic.
+
+Above 1M MAU, pricing is per million users per year. Bands stack: each slice of MAU is billed at that band's rate.
+
+<div class="table-wrap">
+
+| Monthly Active Users (MAUs) | Price (per million users per year) |
+| --------------------------- | ---------------------------------- |
+| 1–50 million                | $990                               |
+| 50–100 million              | $750                               |
+| Over 100 million            | $500                               |
+
+</div>
+
+For example, 120 million MAU costs $97,000/year (50 × $990 + 50 × $750 + 20 × $500).
+
+Commercial licenses include a dedicated Slack channel with Codemagic for support.
+
+To buy a self-host license, email [sales@codemagic.io](mailto:sales@codemagic.io).
+
+## CI/CD Pricing
 
 ### Pricing for Individuals
 #### 1. Free plan
 
 This plan is suitable for individuals working on hobby or indie projects. You can also use this plan for running a proof of concept.
 
-Individuals receive **500 free minutes** per month on macOS M2 machines on a personal account. These 500 free minutes are **reset on the 1st of each month**. Free minutes are not available if you are using a Team. 
+Individuals receive **250 free minutes** per month on macOS M2 machines on a personal account. These 250 free minutes are **reset on the 1st of each month**. Free minutes are not available if you are using a Team. 
 
 You cannot invite collaborators to an individual plan.
 
@@ -54,19 +72,23 @@ To start using Codemagic for free, [sign up here](https://codemagic.io/signup).
 
 #### 2. Buying Additional Minutes
 
-You can enable billing on personal accounts and pay for any additional minutes you want to use. You will still have **500 free build minutes** on macOS M2 VM. To enable billing, proceed [here](https://codemagic.io/billing/user). 
+You can enable billing on personal accounts and pay for any additional minutes you want to use. You will still have **250 free build minutes** on macOS M2 VM. To enable billing, proceed [here](https://codemagic.io/billing/user). 
 
 Postpaid minutes are billed on the first day of the following month in which they were used.
 
-Usage on macOS M2 VM that exceeds 500 minutes is charged at the rate shown below.
+Usage on macOS M2 VM that exceeds 250 minutes is charged at the rate shown below.
 
 Builds on Linux and Windows do not have free build minutes. The per-minute pricing for each instance type is shown below.
+
+<div class="table-wrap">
 
 | **Item**                     | **Price**                          |
 | ---------------------------- | ---------------------------------  |
 | macOS (M2) VM        | $0.095 / minute                    |
 | macOS (M4) VM        | $0.114 / minute                    |
 | Linux X2 & Windows VMs          | $0.045 / minute                    |
+
+</div>
 
 ### Pricing for Teams
 
@@ -81,6 +103,8 @@ You can **add additional concurrencies** in the Codemagic web app by clicking 'B
 Each additional concurrency is $49/month and you will be billed for each concurrency on the last day of each month.
 
 
+<div class="table-wrap">
+
 | **Item**                   | **Price**       |
 | -------------------------- | --------------- |
 | macOS (M2) VM              | $0.095 / minute |
@@ -88,11 +112,13 @@ Each additional concurrency is $49/month and you will be billed for each concurr
 | Linux X2 & Windows VMs     | $0.045 / minute |
 | Extra build concurrency    | $49 / month     | 
 
+</div>
+
 Consider an annual or Enterprise plan if more than three concurrent builds are required or if you would like unlimited build minutes on macOS (Apple Silicon M4 Max), Linux, and Windows instances.
 
 #### 2. Fixed Annual Plans
 
-The following optons are available for teams with different macOS machines:
+The following options are available for teams with different macOS machines:
 
 {{< tabpane >}}
 {{< tab header="macOS M2">}}
@@ -129,7 +155,7 @@ An annual subscription with access to **macOS M4** instances is **$5,400/year**.
 
 The Codemagic **macOS M4** annual plan gives you a fixed-price plan with the following benefits:
 
-* 3 concurrencies (with access to macOS M4, Linux X2, and Windows instances)
+* 3 concurrencies (with access to macOS M4, Linux X4, and Windows instances)
 * Unlimited build minutes
 * Unlimited team seats
 * In-app chat support
@@ -141,30 +167,13 @@ To request this plan, please contact us [here](https://codemagic.io/pricing/#ent
 {{</markdown>}}
 {{< /tab >}}
 
-{{< tab header="macOS M4 + Linux X4" >}}
-{{<markdown>}}
-An annual subscription with access to **macOS M4** and **Linux X4** instances is **$8,100/year**.
-
-The Codemagic **macOS M4 + Linux X4** annual plan gives you a fixed-price plan with the following benefits:
-
-* 3 concurrencies (with access to macOS M4, Linux X4, and Windows instances)
-* Unlimited build minutes
-* Unlimited team seats
-* In-app chat support
-* Additional concurrencies are **$2,700/year**. 
-
-The **macOS M4 + Linux X4** annual plan can only be paid with a credit card.
-
-To request this plan, please contact us [here](https://codemagic.io/pricing/#enterprise)
-{{</markdown>}}
-{{< /tab >}}
 
 {{< tab header="macOS Mac Studio M4 Max" >}}
 {{<markdown>}}
 
 The Codemagic **macOS Mac Studio M4 Max** annual plan gives you a fixed-price plan with the following benefits:
 
-* 3 concurrencies (with access to macOS Mac Studio M4 Max, Linux X2, and Windows instances)
+* 3 concurrencies (with access to macOS Mac Studio M4 Max, Linux X4, and Windows instances)
 * Unlimited build minutes
 * Unlimited team seats
 * In-app chat support
@@ -179,19 +188,19 @@ To request this plan, please contact us [here](https://codemagic.io/pricing/#ent
 
 ### Burstable concurrencies
 
-Burstable concurrencies allow you to use more concurrencies than you otherwise would have available during peak times and pay **1/3** of the price for those concurrencies. If queue time is important for you, you can have a reserve of concurrencies available to use during high demand so you don’t build up a queue. Similarly if you’re making a big release that would otherwise take a long time you could use burstable concurrencies. 
+Burstable concurrencies allow you to use more concurrencies than you otherwise would have available during peak times and pay **1/3** of the price for those concurrencies. If queue time is important for you, you can have a reserve of concurrencies available to use during high demand so you don’t build up a queue. Similarly, if you’re making a big release that would otherwise take a long time, you could use burstable concurrencies. 
 
 {{<notebox>}}
 🔔 Burstable concurrencies are available starting from 10 concurrencies and you will get billed monthly using the 95th percentile method. 
 {{</notebox>}}
 
-To determine which concurrencies are bursted and which ones are not we divide billing period into 5 second intervals and sample concurrency usage every 5 seconds. We then reorder this graph in descending order so the left of the graph is consisting of high use of concurrency and tail end of the graph is low use of concurrency. We then discard 5% of the high use as “bursting” and consider only the use at 95th percentile.
+To determine which concurrencies are bursted and which ones are not we divide the billing period into 5 second intervals and sample concurrency usage every 5 seconds. We then reorder this graph in descending order so the left of the graph consists of high use of concurrency and the tail end of the graph is low use of concurrency. We then discard 5% of the high use as “bursting” and consider only the use at 95th percentile.
 
-If you subscribe to 20 concurrencies and consume 10 within the 95th percentile, then you pay full price for 10 and **1/3** of the price for the remaining 10.
+If you subscribe to 10 concurrencies and consume 4 within the 95th percentile, then you pay full price for 4 and **1/3** of the price for the remaining 6.
 
 ### Pricing for Enterprises
 
-This plan is recommended if you need to go through a **security compliance process**, **vendor registration** or have special requirements such as an **NDA**, **DPA**, **dedicated hosts**, **custom base images**, or other account management services. Enterprise plan pricing starts from $12k/year.
+This plan is recommended if you need to go through a **security compliance process**, **vendor registration** or have special requirements such as an **NDA**, **DPA**, **dedicated hosts**, **custom base images**, or other account management services. Enterprise plan pricing starts from $24k/year.
 
 The following options are available with the Enterprise offering:
 
@@ -267,7 +276,7 @@ Annual invoicing with bank transfer is available for Enterprise plans.
 
 Payment is also possible via **AWS Marketplace** and **Google Cloud Marketplace** private offers.
 
-Discounts are available for multi year contracts.
+Discounts are available for multi-year contracts.
 
 Codemagic is **SOC 2 Type II** audited and the report is available on request. 
 
@@ -290,12 +299,16 @@ Build history and artifact retention periods depend on your account type and pri
 
 <br>
 
+<div class="table-wrap">
+
 | **Account type**  |  **Retention period** |
 |---------------|-------------------|
 | Personal accounts | 30 days | 
 | Teams on Pay as you go plan | 60 days | 
 | Teams on Fixed Annual plan | 1 year | 
 | Enterprise plans | 1 year by default | 
+
+</div>
 
 #### Backing up build artifacts
 
@@ -312,6 +325,8 @@ Codemagic provides macOS, Windows, and Linux instance types.
 The instance types and hardware specifications can be found below.
 
 
+<div class="table-wrap">
+
 | **Item**                 | **Specification**                                                               |
 | ------------------------ | --------------------------------------------------------------------------------|
 | macOS M2 VM              | Mac mini M2 8-core CPU / 8GB RAM                                                |
@@ -320,6 +335,8 @@ The instance types and hardware specifications can be found below.
 | Linux X2 VM              | 8 vCPUs, 32 GB memory                                                           |
 | Linux X4 VM              | 16 vCPUs, 64 GB memory                                                          |
 | Windows VM               | 8 vCPUs, 32 GB memory  
+
+</div>
 
 {{<notebox>}}
 To access more powerful macOS M4 Max Studio and Linux X4, please get in touch with us [here](https://codemagic.io/pricing/#enterprise).

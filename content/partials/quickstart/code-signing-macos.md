@@ -48,7 +48,7 @@ This new private key will be used to create a new Mac App Distribution certifica
 1. On the Mac which created the `Mac App Distribution` certificate, open the **Keychain Access**, located in the **Applications and Utilities** folder.
 2. Select the appropriate certificate entry.
 3. Right-click on it to select "Export."
-4. In the export prompt window that appears, make sure the file format is set to **Personal Information Exchange (.p12)**"**.
+4. In the export prompt window that appears, make sure the file format is set to **Personal Information Exchange (.p12)**.
 5. Give the file a name such as "MAC_DISTRIBUTION", choose a location and click **Save**.
 6. On the next prompt, leave the password empty and click **OK**.
 7. Use the following `openssl` command to export the private key:
@@ -85,7 +85,7 @@ cat codemagic_api_key.p8 | pbcopy
 11. Create variable `APP_STORE_CONNECT_ISSUER_ID`. The value is the **Issuer ID** field from **App Store Connect > Users and Access > Keys**.
 
 {{<notebox>}}
-**Tip**: Store all the of these variables in the same group so they can be imported to codemagic.yaml workflow at once. 
+**Tip**: Store all of these variables in the same group so they can be imported to codemagic.yaml workflow at once. 
 {{</notebox>}}
 
 Environment variables have to be added to the workflow either individually or as a group. Modify your `codemagic.yaml` file by adding the following:
@@ -141,7 +141,7 @@ To package your application into an `.pkg` Installer package and sign it with th
       cd $(dirname "$APP_NAME")
     
       PACKAGE_NAME=$(basename "$APP_NAME" .app).pkg
-      xcrun productbuild --component "$APP_NAME" /Applications/ unsigned.pkg  # Create and unsigned package
+      xcrun productbuild --component "$APP_NAME" /Applications/ unsigned.pkg  # Create an unsigned package
 
       # Find the installer certificate common name in keychain
       INSTALLER_CERT_NAME=$(keychain list-certificates \
@@ -164,10 +164,11 @@ To package your application into an `.pkg` Installer package and sign it with th
 
 Notarization is a process where Apple verifies your application to make sure it has a Developer ID code signature and does not contain malicious content. All apps distributed outside the Mac App Store have to be notarized.
 
-Notarizing an app during the Codemagic build process is possible using the **altool** command as follows:
+Notarizing an app during the Codemagic build process is possible using the **notarytool** command as follows:
 
 {{< highlight bash "style=paraiso-dark">}}
-xcrun altool --notarize-app -f <file> --primary-bundle-id <bundle_id>
-           {-u <username> [-p <password>] | --apiKey <api_key> --apiIssuer <issuer_id>}
-           [--asc-provider <name> | --team-id <id> | --asc-public-id <id>]
+xcrun notarytool submit <file> \
+  --apple-id <username> --password <app_specific_password> --team-id <team_id> \
+  --wait
+xcrun stapler staple <file>
 {{< /highlight >}}
