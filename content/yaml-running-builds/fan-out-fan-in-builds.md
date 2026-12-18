@@ -1,793 +1,779 @@
 ---
 title: Fan-out / fan-in builds
 linkTitle: Fan-out / fan-in builds
-description: Run independent module builds in parallel across CPU cores or multiple VMs and assemble the results in a single host app build
-weight: 6
+description: Run tests on several machines at once with the Codemagic REST API and publish one merged test report
+weight: 5
 aliases:
   - /yaml-running-builds/fan-out-fan-in
 keywords:
   - fan-out fan-in
-  - parallel builds
-  - modular Android builds
-  - Gradle parallel execution
-  - KMP parallel builds
-  - Flutter Melos CI
-  - Codemagic REST API orchestration
-  - mobile monorepo CI/CD
-  - super-app build pipeline
-  - Gradle build cache CI
+  - parallel tests multiple machines
+  - test sharding CI
+  - merge JUnit reports
+  - Kotlin Multiplatform iOS Android tests in parallel
+  - Flutter test sharding
+  - Codemagic REST API start build
 ---
 
-## Overview
+A fan-out / fan-in build splits one job across several build machines (the fan-out), waits for all of them and combines their results (the fan-in). You can do this today with the [Codemagic REST API](/rest-api/builds/): one workflow, the **coordinator**, starts the other builds, runs its own share of the work, waits for the rest and publishes one merged test report.
 
-Fan-out/fan-in is a build pattern where independent modules compile in parallel (the fan-out), and a subsequent step waits for all of them to complete before proceeding (the fan-in). It is the natural CI topology for any modular mobile app: compile the pieces independently, then assemble the whole.
+Two cases come up most often:
 
-In a sequential CI pipeline, 12 modules averaging 8 minutes each means 96 minutes of waiting before your app binary starts building — even if those modules have no dependency on each other and could all run simultaneously. Fan-out/fan-in eliminates that wait. The total pipeline time becomes the duration of the slowest single module, not the sum of all of them.
+- **Cross-platform tests.** A Kotlin Multiplatform project runs its iOS tests on a Mac and its Android tests on Linux at the same time, and the build shows one combined result.
+- **Test sharding.** A test suite is too slow for one machine, so it is split into shards that run on several machines, and the results are merged.
+
+{{<notebox>}}
+**Note:** Native workflow dependencies in `codemagic.yaml` are in development. This page describes the approach that works today, using the REST API from inside a build.
+{{</notebox>}}
+
+This page explains the shared pattern: how the coordinator works, the API calls it makes, failure handling and the limits to plan for. The framework pages build on it with complete configurations:
+
+- [Fan-out / fan-in for Flutter](/yaml-running-builds/fan-out-fan-in-flutter/): tune Melos on one machine, then shard `flutter test` across machines.
+- [Fan-out / fan-in for Kotlin Multiplatform](/yaml-running-builds/fan-out-fan-in-kmp/): iOS tests on a Mac and Android tests on Linux in parallel.
+
+Every configuration on these pages comes from two sample projects where it ran on Codemagic: the [Flutter sample](https://github.com/todah-zg/fan-out-fan-in-flutter-sample) and the [Kotlin Multiplatform sample](https://github.com/todah-zg/fan-out-fan-in-kmp-sample).
+
+## Do you need more than one machine?
+
+Every extra machine uses one of your team's concurrent builds and repeats the setup work: starting the machine, cloning the repository, installing tools and resolving dependencies. Get the most out of one machine first:
+
+- Run independent packages or modules in parallel: `melos exec --concurrency` for Flutter, `org.gradle.parallel=true` for Gradle.
+- [Cache dependencies](/knowledge-codemagic/caching/) such as `~/.pub-cache`, `~/.gradle/caches` and `~/.konan`.
+- In a Melos workspace, resolve dependencies once with `melos bootstrap` and run `flutter test --no-pub`. See [Start with one machine](/yaml-running-builds/fan-out-fan-in-flutter/#start-with-one-machine).
+- Use a larger [instance type](/knowledge-codemagic/machine-type/).
+
+Move to fan-out when the tests are still too slow after that, so that the time saved on tests is clearly larger than the setup time of the extra machines, or when the work needs two operating systems, such as iOS tests that need macOS next to Android tests that run on Linux.
+
+## How it works
 
 {{< mermaid >}}
 flowchart TD
-    trigger([Git push to main]) --> build
-
-    subgraph build[Single build — or coordinator]
-        step[Trigger module builds]
+    trigger([Push or pull request]) --> setup
+    subgraph coord[Coordinator build]
+        setup[Set up] --> start[Start child builds<br/>POST /api/v3/apps/APP_ID/builds]
+        start --> own[Run its own share of the tests]
+        own --> wait[Poll the child builds<br/>GET /api/v3/builds/BUILD_ID]
+        wait --> merge[Download their JUnit files<br/>and merge them]
+        merge --> report[Publish the merged test_report]
     end
-
-    build --> modA & modB & modC
-
-    subgraph parallel[Parallel module builds]
-        modA[Module A]
-        modB[Module B]
-        modC[Module C]
-    end
-
-    modA & modB & modC --> fanin{All succeeded?}
-    fanin -->|Yes| host[Host app build]
-    fanin -->|No| fail([Pipeline failed])
+    start -.-> c1[Child build 1]
+    start -.-> c2[Child build 2]
+    c1 -.->|JUnit artifact| merge
+    c2 -.->|JUnit artifact| merge
 {{< /mermaid >}}
 
-This page covers three approaches. Choose based on your framework, team size, and how much parallelism you need.
-
-| Approach | Best for | Machines used |
-|---|---|---|
-| [Gradle parallel execution](#approach-1-gradle-parallel-execution-android--kmp) | Android and KMP teams, any size | Single VM |
-| [Melos](#approach-2-melos-flutter) | Flutter teams | Single VM |
-| [Multi-machine coordinator](#approach-3-multi-machine-coordinator) | Large teams, 20+ modules, or KMP cross-platform builds | Multiple VMs |
-
----
+1. A push or pull request starts the **coordinator** workflow.
+2. When its own setup has succeeded, the coordinator starts the **child** builds through the API. They can all use one parameterised workflow: the start request sets the machine type and passes environment variables such as `SHARD_INDEX` or `PLATFORM`.
+3. The coordinator runs its own share of the tests, so its machine isn't idle while it waits.
+4. It polls every child until all of them have ended. It doesn't stop at the first failure, so one run shows every failing test.
+5. It downloads each child's JUnit XML, merges it with its own results and publishes the merged file with `test_report`. The coordinator fails if any test failed or any child didn't deliver results.
 
 ## Prerequisites
 
 | Item | Where to get it |
 |---|---|
-| Codemagic account | [Sign up free](https://codemagic.io/signup) |
-| Multi-module Android, KMP, or Flutter monorepo | Your existing project |
-| Codemagic API token (Approach 3 only) | **Personal Account → Settings → Integrations → Codemagic API → Show** |
-| App ID (Approach 3 only) | Browser address bar at `https://codemagic.io/app/<APP_ID>/settings` |
+| A Codemagic team with enough concurrent builds | Every machine in the fan-out runs at the same time. See [Concurrency](#concurrency). |
+| Codemagic API token | **Account settings > API token**. See [Authentication](/rest-api/codemagic-rest-api/#authentication). |
+| Tests that write JUnit XML | Gradle writes JUnit XML by default. Flutter's JSON test output can be converted, as shown on the [Flutter page](/yaml-running-builds/fan-out-fan-in-flutter/#run-one-shards-files). |
+| Python 3 on the build machine | Available on Codemagic's macOS and Linux machines. The coordinator script uses only the standard library. |
 
----
+## Configuring environment variables
 
-## Approach 1: Gradle parallel execution (Android / KMP)
+Store the API token in a variable group and add the group to the coordinator workflow. Child builds don't need it.
 
-Gradle understands your module dependency graph. When you enable parallel execution, it compiles all modules that have no dependency on each other simultaneously — automatically, on the same VM, with no changes to your project structure or workflow configuration beyond two lines in `gradle.properties`.
+| Variable | Required | Description | Where to set it |
+|---|---|---|---|
+| `CODEMAGIC_API_TOKEN` | Yes | Codemagic API token, used to start, poll and cancel child builds and to download their artifacts. Mark it **Secret**. | Variable group, for example `codemagic_api` |
+| `FAN_OUT_TIMEOUT` | No | Seconds after the children start before unfinished ones are canceled. Default `3600`. | `vars` in the coordinator workflow |
+| `FAN_OUT_FORWARD_VARS` | No | Comma-separated names of variables to copy from the coordinator to every child, for example feature flags set when starting the coordinator. | `vars`, or when starting the coordinator |
 
-This is the right starting point for any Android or KMP project with more than a handful of modules.
+The coordinator reads these [built-in variables](/yaml-basic-configuration/environment-variables/):
 
-### Step 1: Enable parallel execution and build cache
+| Variable | Used for |
+|---|---|
+| `CM_PROJECT_ID` | The app ID. Children are started in the same app. |
+| `CM_BRANCH`, `CM_TAG` | The ref the children are started from. For pull request builds, `CM_BRANCH` is the source branch. |
+| `CM_COMMIT` | Passed to children as `FAN_OUT_COMMIT`. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit). |
+| `CM_BUILD_ID` | Passed to children as `FAN_OUT_PARENT_BUILD_ID` and added as a `parent-<build ID>` label, so you can find a coordinator's children in the builds list. |
 
-Add the following to `gradle.properties` at the root of your repository:
+## The API calls
 
-{{< highlight properties "style=paraiso-dark">}}
-# Build independent modules simultaneously across CPU cores
-org.gradle.parallel=true
+The coordinator uses three endpoints of the [Builds API](/rest-api/builds/). Every request sends the token in the `x-auth-token` header.
 
-# Cache compiled task outputs — skip recompiling unchanged modules
-org.gradle.caching=true
+| Endpoint | Used for |
+|---|---|
+| `POST /api/v3/apps/{app_id}/builds` | Start a child build. Responds `202` with the new build's ID in `data.id`. |
+| `GET /api/v3/builds/{build_id}` | Read the child's `status` and, once it has ended, its `artifacts`. |
+| `POST /api/v3/builds/{build_id}/cancel` | Cancel unfinished children. Responds `204`, or `409` if the build had already finished. |
 
-# Disable the daemon on CI (VMs are ephemeral, the daemon adds no benefit)
-org.gradle.daemon=false
-{{< /highlight >}}
+The start request for a child looks like this:
 
-`org.gradle.parallel=true` makes Gradle walk your dependency graph and run tasks on independent modules concurrently. `org.gradle.caching=true` enables the local build cache, which stores the output of every Gradle task keyed by a hash of its inputs. If a module and all its dependencies are unchanged since the last build, Gradle replays the cached output instead of recompiling. On Codemagic, the Gradle cache directory is preserved between builds using `cache_paths`, so cache hits carry over from run to run.
-
-### Step 2: Configure codemagic.yaml
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  android-modular-build:
-    name: Android Modular Build
-    instance_type: linux_x2
-    max_build_duration: 60
-    environment:
-      android_signing:
-        - keystore_reference   # reference name from Team Settings → Code signing identities
-    cache:
-      cache_paths:
-        # Gradle dependency and build output cache.
-        # Do NOT cache ~/.gradle — only the caches subdirectory.
-        - ~/.gradle/caches
-        - ~/.gradle/wrapper
-    triggering:
-      events:
-        - push
-        - pull_request
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: true
-    scripts:
-      - name: Build release AAB
-        script: |
-          ./gradlew bundleRelease \
-            --parallel \
-            --build-cache \
-            --no-daemon
-    artifacts:
-      - app/build/outputs/bundle/**/*.aab
-      - app/build/outputs/apk/**/*.apk
-{{< /highlight >}}
-
-The `--parallel`, `--build-cache`, and `--no-daemon` flags passed on the command line override any project-level settings, so you do not need to rely on `gradle.properties` alone.
-
-### KMP variant
-
-For Kotlin Multiplatform projects, iOS framework compilation (Kotlin/Native) requires macOS. Use `mac_mini_m2` or `mac_mini_m4` and add the Kotlin/Native toolchain cache:
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  kmp-build:
-    name: KMP Build (iOS + Android)
-    instance_type: mac_mini_m2
-    max_build_duration: 120
-    environment:
-      android_signing:
-        - keystore_reference
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: YOUR_BUNDLE_ID
-      xcode: latest
-    cache:
-      cache_paths:
-        - ~/.gradle/caches
-        - ~/.gradle/wrapper
-        # Kotlin/Native compiler toolchain — large download, worth caching
-        - ~/.konan
-    scripts:
-      - name: Set up code signing
-        script: xcode-project use-profiles
-
-      - name: Build KMP shared framework and Android app
-        script: |
-          ./gradlew \
-            :androidApp:bundleRelease \
-            :shared:assembleMobileReleaseXCFramework \
-            --parallel \
-            --build-cache \
-            --no-daemon
-
-      - name: Build iOS app
-        script: |
-          xcodebuild archive \
-            -workspace iosApp/iosApp.xcworkspace \
-            -scheme iosApp \
-            -archivePath build/iosApp.xcarchive \
-            -destination "generic/platform=iOS" \
-            OTHER_CODE_SIGN_FLAGS="--keychain /Users/builder/Library/Keychains/ios-build.keychain"
-
-          xcodebuild -exportArchive \
-            -archivePath build/iosApp.xcarchive \
-            -exportOptionsPlist exportOptions.plist \
-            -exportPath build/ios-output
-
-    artifacts:
-      - androidApp/build/outputs/bundle/**/*.aab
-      - build/ios-output/**/*.ipa
-{{< /highlight >}}
-
-{{<notebox>}}
-**Note:** `--parallel` in Gradle parallelises tasks across CPU cores on the same machine. On `mac_mini_m2` (8-core CPU) and `mac_mini_m4` (10-core CPU), a project with 20 independent modules can saturate all cores simultaneously. For a project with 50+ modules, or where individual module builds take 5+ minutes, consider [Approach 3](#approach-3-multi-machine-coordinator) to distribute work across multiple VMs.
-{{</notebox>}}
-
-### Remote Gradle build cache
-
-The local build cache persists across builds on the same Codemagic workflow via `cache_paths`. For cross-run caching shared across all team members and all workflows — including local developer builds — configure a remote Gradle build cache backend.
-
-Gradle's remote build cache uses a simple HTTP protocol. Add the following to your `settings.gradle.kts`, reading the backend URL from an environment variable:
-
-{{< highlight kotlin "style=paraiso-dark">}}
-buildCache {
-    local { isEnabled = true }
-    remote(HttpBuildCache::class) {
-        url = uri(System.getenv("GRADLE_BUILD_CACHE_URL") ?: "")
-        isPush = System.getenv("CI") != null   // Only CI agents push to the cache
-        isEnabled = System.getenv("GRADLE_BUILD_CACHE_URL") != null
+{{< highlight json "style=paraiso-dark">}}
+{
+  "workflow_id": "kmp-platform-tests",
+  "branch": "main",
+  "instance_type": "mac_mini_m2",
+  "priority": 5,
+  "labels": ["fan-out", "parent-<coordinator build ID>"],
+  "environment": {
+    "variables": {
+      "PLATFORM": "ios",
+      "FAN_OUT_COMMIT": "<coordinator commit>",
+      "FAN_OUT_PARENT_BUILD_ID": "<coordinator build ID>"
     }
+  }
 }
 {{< /highlight >}}
 
-Set `GRADLE_BUILD_CACHE_URL` as an environment variable in your Codemagic environment group pointing at your cache backend. Any HTTP server implementing the Gradle build cache protocol works — [Hazel](https://github.com/gradle/hazel) is a popular open-source option. [Develocity](https://gradle.com/develocity/product/build-cache/) (formerly Gradle Enterprise) provides a managed remote cache with build analytics.
+- `instance_type` overrides the machine type the workflow declares. The sample's `kmp-platform-tests` workflow declares `linux_x2`; started with `mac_mini_m2`, it runs on a Mac.
+- `environment.variables` override variables with the same name in the workflow's `vars`. The same workflow sets `PLATFORM: android` in `vars`; the request's `PLATFORM=ios` replaces it. These values are printed in the child's build log under **User-defined environment variables**, so never pass secrets this way. Use [variable groups](/yaml-basic-configuration/configuring-environment-variables/) for those.
+- `priority` (0 to 10) makes children start before builds that were queued with a lower priority. Builds started by webhooks always have priority `0`. See [Priority builds](/yaml-running-builds/priority-builds/) and [Concurrency](#concurrency).
+- `branch` or `tag`: exactly one is required. There is no field for a commit. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit).
+- The request also accepts `inputs` for workflows with [build inputs](/knowledge-codemagic/build-inputs/), plus `environment.groups` and `environment.software_versions`. See the [API reference](https://codemagic.io/api/v3/schema#tag/builds) for every field.
 
-> ⚠️ Verify before publishing: Confirm the Hazel link is current and that the Gradle HttpBuildCache API is unchanged in the latest Gradle version.
+Right after a start request returns, `GET /api/v3/builds/{build_id}` can respond `404` for a short while. The script keeps polling.
 
----
+## The coordinator script
 
-## Approach 2: Melos (Flutter)
+`ci/fan_out.py` has three commands:
 
-[Melos](https://melos.invertase.dev/) is the standard monorepo tool for Flutter and Dart projects. It is the Flutter equivalent of Turborepo: it runs commands across packages, executes independent packages in parallel, and supports change-aware filtering so you only process packages affected by the current commit.
+- `start` reads a plan file and starts the child builds. If one start request fails, it cancels the children that already started.
+- `wait` polls the children, cancels unfinished ones at the timeout, downloads their JUnit files, merges them with the coordinator's own results and exits with a non-zero code if anything failed.
+- `last-report` downloads the merged report of the last passing coordinator build. The Flutter page uses it to [split tests by duration](/yaml-running-builds/fan-out-fan-in-flutter/#split-by-duration).
 
-### Step 1: Install and configure Melos
+The plan file lists the child builds, in one of two forms. With `shards`, the coordinator is shard `0` and the script starts shards `1` to `N-1` of one workflow, each with `SHARD_INDEX` and `SHARD_TOTAL` set:
 
-Add Melos as a dev dependency in the root `pubspec.yaml`:
-
-{{< highlight yaml "style=paraiso-dark">}}
-dev_dependencies:
-  melos: ^7.0.0
+{{< highlight json "style=paraiso-dark">}}
+{
+  "workflow_id": "flutter-test-shard",
+  "instance_type": "linux_x2",
+  "priority": 5,
+  "shards": 3
+}
 {{< /highlight >}}
 
-Create `melos.yaml` at the root of your repository:
+With `children`, each entry is one build with its own workflow, machine and variables:
 
-{{< highlight yaml "style=paraiso-dark">}}
-name: my_flutter_app
-
-packages:
-  - packages/**
-  - apps/**
-
-command:
-  bootstrap:
-    usePubspecOverrides: true
-
-scripts:
-  # Run tests across all packages in parallel
-  test:
-    run: flutter test
-    exec:
-      concurrency: 4
-      failFast: true    # Stop all packages if any one fails
-
-  # Run Dart analysis across all packages in parallel
-  analyze:
-    run: dart analyze --fatal-infos
-    exec:
-      concurrency: 6
-
-  # Generate code in packages that need it (e.g. build_runner)
-  generate:
-    run: dart run build_runner build --delete-conflicting-outputs
-    exec:
-      concurrency: 4
+{{< highlight json "style=paraiso-dark">}}
+{
+  "priority": 5,
+  "children": [
+    {
+      "name": "ios",
+      "workflow_id": "kmp-platform-tests",
+      "instance_type": "mac_mini_m2",
+      "variables": { "PLATFORM": "ios" }
+    }
+  ]
+}
 {{< /highlight >}}
 
-### Step 2: Configure codemagic.yaml
+Copy `ci/fan_out.py` from either sample project, or expand it here:
 
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  flutter-modular-build:
-    name: Flutter Modular Build
-    instance_type: mac_mini_m2
-    max_build_duration: 120
-    environment:
-      flutter: stable
-      xcode: latest
-      cocoapods: default
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: YOUR_BUNDLE_ID
-      android_signing:
-        - keystore_reference
-    cache:
-      cache_paths:
-        - $HOME/.pub-cache        # Dart/Flutter package cache
-        - $CM_BUILD_DIR/.dart_tool  # Dart tooling cache
-    triggering:
-      events:
-        - push
-        - pull_request
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: true
-    scripts:
-      - name: Install Melos
-        script: dart pub global activate melos
-
-      - name: Bootstrap workspace
-        script: melos bootstrap
-
-      - name: Analyze changed packages
-        script: |
-          # On PR builds, compare against the target branch.
-          # On push builds, compare against origin/main.
-          BASE_REF="${CM_PULL_REQUEST_BASE_BRANCH:-origin/main}"
-          melos exec \
-            --diff="$BASE_REF...HEAD" \
-            --concurrency=6 \
-            -- dart analyze --fatal-infos
-
-      - name: Test changed packages
-        script: |
-          BASE_REF="${CM_PULL_REQUEST_BASE_BRANCH:-origin/main}"
-          melos exec \
-            --diff="$BASE_REF...HEAD" \
-            --concurrency=4 \
-            --dir-exists=test \
-            -- flutter test
-
-      - name: Set up iOS code signing
-        script: xcode-project use-profiles
-
-      - name: Build iOS
-        script: |
-          cd apps/flutter_app
-          flutter build ipa --release \
-            --export-options-plist=/Users/builder/export_options.plist
-
-      - name: Build Android
-        script: |
-          cd apps/flutter_app
-          flutter build appbundle --release
-
-    artifacts:
-      - build/ios/ipa/*.ipa
-      - apps/flutter_app/build/app/outputs/bundle/**/*.aab
-{{< /highlight >}}
-
-{{<notebox>}}
-**Note:** The `--diff` flag compares the working tree against a git ref and includes only packages with changed files. It also includes packages that *depend* on a changed package — if `analytics_repository` changes and `user_repository` depends on it, both are included. This is Melos's equivalent of Nx's `affected` computation.
-{{</notebox>}}
-
-{{<notebox>}}
-💡 **Tip:** `melos exec` with `--diff` and `--concurrency` runs analysis and tests for changed packages simultaneously. On a `mac_mini_m4` with 10 cores, 10 packages can be analysed at once. For very large projects with dozens of packages where even parallel single-VM testing is too slow, see [Approach 3](#approach-3-multi-machine-coordinator).
-{{</notebox>}}
-
----
-
-## Approach 3: Multi-machine coordinator
-
-This approach uses the Codemagic REST API to start multiple independent build workflows simultaneously, each on its own VM, and assembles the results when all complete.
-
-It is the right choice when:
-- Your Gradle or Melos single-VM parallel builds are still too slow (typically 20+ modules with multi-minute individual build times)
-- You are building a KMP project where iOS framework compilation and Android builds should run on separate machines simultaneously
-- You need independently observable per-module build results for debugging or CI attribution
-
-### How it works
-
-1. A `coordinator` workflow triggers on a git push.
-2. It calls `POST /builds` for each module workflow simultaneously via the REST API.
-3. It polls each build until completion.
-4. If all module builds succeed, it triggers the host app build, injecting artifact URLs or status signals as environment variables.
-5. If any module fails, the coordinator exits immediately with a non-zero code.
-
-### Configuring environment variables
-
-Add these to an environment variable group (for example, `orchestration_credentials`):
-
-| Variable | Required | Description |
-|---|---|---|
-| `CM_API_TOKEN` | Yes | Codemagic API token. Mark as **Secret**. |
-| `CM_APP_ID` | Yes | App ID of the repository containing the module workflows. |
-| `CM_TEAM_ID` | Yes | Your Codemagic team ID, from the URL at `https://codemagic.io/teams/<TEAM_ID>/`. |
-
-### Step 1: Define module workflows
-
-Each module workflow is a standard build workflow. Its `id` must be stable because the coordinator references it by name. Add a `when: changeset` block so that a module workflow skips itself automatically if none of its source files changed — saving concurrency slots on incremental pushes.
-
-The examples below show three realistic module types. Adjust build commands and artifact paths to match your project structure.
-
-#### Android feature module
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  build-feature-foryou:
-    name: Build feature:forYou
-    instance_type: linux_x2
-    # Skip this build if nothing in this module changed since the last
-    # successful build. The build is still triggered and provisioned —
-    # it exits early with a 'skipped' status.
-    when:
-      changeset:
-        includes:
-          - 'feature/foryou/**'
-          - 'core/**'            # also rebuild if shared core modules changed
-    environment:
-      groups:
-        - orchestration_credentials
-    cache:
-      cache_paths:
-        - ~/.gradle/caches
-        - ~/.gradle/wrapper
-    scripts:
-      - name: Build and test feature:forYou
-        script: |
-          ./gradlew \
-            :feature:foryou:assembleRelease \
-            :feature:foryou:test \
-            --parallel \
-            --build-cache \
-            --no-daemon
-    artifacts:
-      - feature/foryou/build/outputs/**/*.aar
-{{< /highlight >}}
-
-#### KMP shared module (iOS + Android)
-
-This workflow compiles the KMP shared module for both targets simultaneously on a macOS VM. The iOS XCFramework and Android AAR are produced in a single build and collected as artifacts, ready to be consumed by the platform-specific host app builds.
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  build-shared-module:
-    name: Build KMP shared module
-    instance_type: mac_mini_m2   # macOS required for Kotlin/Native iOS compilation
-    when:
-      changeset:
-        includes:
-          - 'shared/**'
-    environment:
-      groups:
-        - orchestration_credentials
-    cache:
-      cache_paths:
-        - ~/.gradle/caches
-        - ~/.gradle/wrapper
-        - ~/.konan              # Kotlin/Native compiler toolchain
-    scripts:
-      - name: Compile shared module for all targets
-        script: |
-          ./gradlew \
-            :shared:assembleRelease \
-            :shared:assembleMobileReleaseXCFramework \
-            --parallel \
-            --build-cache \
-            --no-daemon
-    artifacts:
-      - shared/build/outputs/**/*.aar
-      - shared/build/XCFrameworks/**/*.xcframework
-{{< /highlight >}}
-
-#### Parameterised workflow (many identical modules)
-
-For large projects with many feature modules that follow the same build pattern, one parameterised workflow can replace dozens of near-identical workflow definitions. The coordinator passes `FEATURE_MODULE` and `MODULE_PATH` at trigger time.
-
-{{< highlight yaml "style=paraiso-dark">}}
-workflows:
-  build-feature-generic:
-    name: Build feature module (parameterised)
-    instance_type: linux_x2
-    when:
-      changeset:
-        # Watches all feature modules — more broad than per-module, but
-        # avoids needing a separate changeset config per module.
-        # For precise per-module filtering, use dedicated workflows instead.
-        includes:
-          - 'feature/**'
-    environment:
-      groups:
-        - orchestration_credentials
-      vars:
-        # Defaults allow manual test runs from the UI.
-        # Coordinator overrides these at trigger time.
-        FEATURE_MODULE: "feature:search"
-        MODULE_PATH: "feature/search"
-    cache:
-      cache_paths:
-        - ~/.gradle/caches
-        - ~/.gradle/wrapper
-    scripts:
-      - name: Build and test module
-        script: |
-          ./gradlew \
-            :${FEATURE_MODULE}:assembleRelease \
-            :${FEATURE_MODULE}:test \
-            --parallel \
-            --build-cache \
-            --no-daemon
-
-          # Copy artifact to a fixed output path so the glob below can find it
-          mkdir -p build/module-output
-          find "${MODULE_PATH}/build/outputs" -name "*.aar" \
-            -exec cp {} build/module-output/ \;
-    artifacts:
-      - build/module-output/*.aar
-{{< /highlight >}}
-
-{{<notebox>}}
-**Note:** A `skipped` build still provisions a VM, clones the repository, and evaluates the `changeset` condition before exiting. It does not prevent VM allocation — it exits early once Codemagic determines nothing relevant changed. The coordinator treats `skipped` as a success and moves on without collecting an artifact for that module.
-{{</notebox>}}
-
-### Step 2: Write the coordinator script
-
-Save this as `ci/orchestrate.py` in your repository. Python 3 is pre-installed on all Codemagic instance types.
-
+{{< collapsible title="ci/fan_out.py" >}}
 {{< highlight python "style=paraiso-dark">}}
 #!/usr/bin/env python3
+"""Fan-out / fan-in coordinator for Codemagic builds.
+
+Starts child builds through the Codemagic REST API (v3), waits for all of
+them, downloads their JUnit XML artifacts, and merges them with the
+coordinator's own results into one report for `test_report`.
+
+Usage (from codemagic.yaml):
+
+    python3 ci/fan_out.py start --plan ci/fan-out-plan.json
+    ... run the coordinator's own share of the tests ...
+    python3 ci/fan_out.py wait --local-results "test-results/*.xml" \
+        --output test-results/merged/junit.xml
+
+Environment:
+    CODEMAGIC_API_TOKEN   Codemagic API token (store it as a secret)
+    CM_PROJECT_ID         Set by Codemagic. Children are started in the same app.
+    CM_BRANCH / CM_TAG    Set by Codemagic. Children are started from the same ref.
+    CM_COMMIT             Set by Codemagic. Passed to children as FAN_OUT_COMMIT.
+    FAN_OUT_FORWARD_VARS  Optional. Comma-separated names of variables to copy
+                          from the coordinator to every child build.
+
+Python 3 standard library only.
 """
-Fan-out / fan-in coordinator for Codemagic.
 
-Triggers module builds in parallel via the REST API, waits for all to
-complete, collects artifact URLs, and triggers the host app build with
-those URLs injected as environment variables.
+import argparse
+import glob
+import io
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
 
-Required environment variables:
-  CM_API_TOKEN   - Codemagic API token (mark as Secret)
-  CM_APP_ID      - Codemagic App ID for this repository
-  CM_TEAM_ID     - Codemagic team ID
-  CM_BRANCH      - Branch to build (set automatically by Codemagic)
-"""
+API = os.environ.get("CODEMAGIC_API_URL", "https://codemagic.io/api/v3")
+STATE_FILE = os.path.join(os.environ.get("CM_BUILD_DIR", "."), ".fan-out", "state.json")
+TERMINAL = {"finished", "failed", "canceled", "timeout", "skipped"}
 
-import os, sys, json, time, urllib.request, urllib.error
 
-# --- CONFIGURATION ---
-# Each entry is a dict with:
-#   workflow_id   - must match the key in codemagic.yaml exactly
-#   artifact_ext  - file extension of the artifact this workflow produces
-#   env           - (optional) extra variables passed at trigger time
-MODULE_BUILDS = [
-    {
-        "workflow_id":  "build-feature-foryou",
-        "artifact_ext": ".aar",
-    },
-    {
-        "workflow_id":  "build-shared-module",
-        "artifact_ext": ".xcframework",
-    },
-    # Parameterised workflow: same workflow_id, different runtime variables
-    {
-        "workflow_id":  "build-feature-generic",
-        "artifact_ext": ".aar",
-        "env": {"FEATURE_MODULE": "feature:search", "MODULE_PATH": "feature/search"},
-    },
-    {
-        "workflow_id":  "build-feature-generic",
-        "artifact_ext": ".aar",
-        "env": {"FEATURE_MODULE": "feature:trending", "MODULE_PATH": "feature/trending"},
-    },
-    # Add more modules here. For additional parameterised modules, duplicate
-    # the last entry and change FEATURE_MODULE / MODULE_PATH.
-]
+def log(message):
+    print(message, flush=True)
 
-HOST_WORKFLOW_ID  = "build-host-app"
-POLL_INTERVAL     = 30       # seconds between status checks
-TIMEOUT_SECONDS   = 7200     # 2 hours maximum wait
-TERMINAL_STATUSES = {"finished", "failed", "canceled", "timeout", "skipped"}
 
-API_BASE    = "https://api.codemagic.io"
-API_V3_BASE = "https://codemagic.io/api/v3"
-
-def get_env(name):
-    value = os.environ.get(name)
+def token():
+    value = os.environ.get("CODEMAGIC_API_TOKEN")
     if not value:
-        print(f"ERROR: Required environment variable '{name}' is not set.")
-        sys.exit(1)
+        sys.exit("CODEMAGIC_API_TOKEN is not set. Add it to a secret variable group.")
     return value
 
-def api_request(method, url, data=None, token=None):
-    headers = {"Content-Type": "application/json"}
-    if token:
-        headers["x-auth-token"] = token
-    body = json.dumps(data).encode() if data else None
-    req  = urllib.request.Request(url, data=body, headers=headers, method=method)
+
+def request(method, path_or_url, body=None, raw=False, attempts=5):
+    """Call the API with retries for rate limits, 5xx responses and network errors."""
+    url = path_or_url if path_or_url.startswith("http") else API + path_or_url
+    data = json.dumps(body).encode() if body is not None else None
+    for attempt in range(1, attempts + 1):
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("x-auth-token", token())
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                payload = resp.read()
+                if raw:
+                    return resp.status, payload
+                return resp.status, json.loads(payload) if payload else None
+        except urllib.error.HTTPError as err:
+            if err.code == 429 and attempt < attempts:
+                wait = min(int(err.headers.get("ratelimit-reset", "30")), 120)
+                log(f"  Rate limited, retrying in {wait}s")
+                time.sleep(wait)
+                continue
+            if err.code >= 500 and attempt < attempts:
+                time.sleep(5 * attempt)
+                continue
+            return err.code, err.read().decode(errors="replace")
+        except (urllib.error.URLError, TimeoutError) as err:
+            if attempt < attempts:
+                log(f"  Network error ({err}), retrying")
+                time.sleep(5 * attempt)
+                continue
+            raise
+    raise RuntimeError("unreachable")
+
+
+def cancel(build_id):
+    status, _ = request("POST", f"/builds/{build_id}/cancel")
+    # 204: canceled. 409: the build had already finished.
+    return status in (204, 409)
+
+
+def build_url(app_id, build_id):
+    return f"https://codemagic.io/app/{app_id}/build/{build_id}"
+
+
+def download_matching(artifact, pattern, target_dir):
+    """Download an artifact and return the local files whose names match pattern.
+
+    Codemagic packs the files a workflow's artifact globs match into one
+    <app>_<n>_artifacts.zip, so zip artifacts are opened and searched too.
+    """
+    status, payload = request("GET", artifact["short_lived_download_url"], raw=True)
+    if status != 200:
+        raise RuntimeError(f"downloading {artifact['name']} failed with HTTP {status}")
+    os.makedirs(target_dir, exist_ok=True)
+    found = []
+    if artifact["name"].endswith(".zip"):
+        archive = zipfile.ZipFile(io.BytesIO(payload))
+        for member in archive.namelist():
+            if member.endswith("/") or not pattern.search(os.path.basename(member)):
+                continue
+            # Flatten the member's path so files from different folders don't collide.
+            target = os.path.join(target_dir, member.strip("/").replace("/", "__"))
+            with open(target, "wb") as f:
+                f.write(archive.read(member))
+            found.append(target)
+    elif pattern.search(artifact["name"]):
+        target = os.path.join(target_dir, os.path.basename(artifact["name"]))
+        with open(target, "wb") as f:
+            f.write(payload)
+        found.append(target)
+    return found
+
+
+def load_plan(path):
+    with open(path) as f:
+        plan = json.load(f)
+    children = [{"priority": plan.get("priority"), **child} for child in plan.get("children", [])]
+    if "shards" in plan:
+        # Shorthand: shard 0 runs in the coordinator, children get 1..N-1.
+        total = int(plan["shards"])
+        for index in range(1, total):
+            children.append({
+                "name": f"shard-{index}",
+                "workflow_id": plan["workflow_id"],
+                "instance_type": plan.get("instance_type"),
+                "priority": plan.get("priority"),
+                "variables": {"SHARD_INDEX": str(index), "SHARD_TOTAL": str(total),
+                              **plan.get("variables", {})},
+            })
+    return children
+
+
+def start(args):
+    app_id = os.environ.get("FAN_OUT_APP_ID") or os.environ["CM_PROJECT_ID"]
+    ref = {"tag": os.environ["CM_TAG"]} if os.environ.get("CM_TAG") else {"branch": os.environ["CM_BRANCH"]}
+    commit = os.environ.get("CM_COMMIT", "")
+    parent = os.environ.get("CM_BUILD_ID", "local")
+    forwarded = {}
+    for name in filter(None, os.environ.get("FAN_OUT_FORWARD_VARS", "").split(",")):
+        if name.strip() in os.environ:
+            forwarded[name.strip()] = os.environ[name.strip()]
+
+    children = load_plan(args.plan)
+    if args.split and os.path.exists(args.split):
+        # Optional precomputed split (for example by test duration): each shard
+        # gets its file list in SHARD_FILES instead of computing a count split.
+        with open(args.split) as f:
+            split = json.load(f)
+        for child in children:
+            index = child.get("variables", {}).get("SHARD_INDEX")
+            if index is not None:
+                child["variables"]["SHARD_FILES"] = " ".join(split[str(index)])
+    started = []
+    log(f"Starting {len(children)} child build(s) on {ref} at commit {commit or 'unknown'}")
     try:
-        with urllib.request.urlopen(req) as r:
-            return json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        print(f"HTTP {e.code} for {method} {url}: {e.read().decode()}")
+        for child in children:
+            variables = {**forwarded, **child.get("variables", {}),
+                         "FAN_OUT_COMMIT": commit, "FAN_OUT_PARENT_BUILD_ID": parent}
+            body = {
+                "workflow_id": child["workflow_id"],
+                **ref,
+                "environment": {"variables": variables},
+                "labels": ["fan-out", f"parent-{parent}"],
+            }
+            if child.get("instance_type"):
+                body["instance_type"] = child["instance_type"]
+            if child.get("priority") is not None:
+                # Children start ahead of newly queued builds with a lower priority.
+                body["priority"] = child["priority"]
+            status, resp = request("POST", f"/apps/{app_id}/builds", body)
+            if status != 202:
+                raise RuntimeError(f"Starting {child['name']} failed: HTTP {status} {resp}")
+            build_id = resp["data"]["id"]
+            started.append({"name": child["name"], "build_id": build_id,
+                            "instance_type": child.get("instance_type")})
+            log(f"  {child['name']}: {build_url(app_id, build_id)}")
+    except Exception:
+        for child in started:
+            cancel(child["build_id"])
+        log("Canceled the child builds that had already started.")
         raise
 
-def trigger_build(app_id, workflow_id, branch, token, extra_env=None):
-    payload = {"appId": app_id, "workflowId": workflow_id, "branch": branch}
-    if extra_env:
-        payload["environment"] = {"variables": extra_env}
-    result   = api_request("POST", f"{API_BASE}/builds", data=payload, token=token)
-    build_id = result.get("buildId")
-    if not build_id:
-        print(f"ERROR: No buildId returned for {workflow_id}. Response: {result}")
-        sys.exit(1)
-    print(f"  Triggered {workflow_id} → {build_id}")
-    return build_id
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    with open(STATE_FILE, "w") as f:
+        json.dump({"app_id": app_id, "started_at": time.time(), "children": started}, f, indent=2)
 
-def get_build(build_id, team_id, token):
-    url    = f"{API_V3_BASE}/teams/{team_id}/builds?id={build_id}"
-    result = api_request("GET", url, token=token)
-    builds = result.get("data", [])
-    return builds[0] if builds else {"status": "initializing", "artifacts": []}
 
-def wait_for_builds(build_ids, team_id, token):
-    """Poll until all builds reach a terminal status. Abort on any failure."""
-    pending = set(build_ids)
-    results = {}
-    elapsed = 0
+def last_report(args):
+    """Fetch the merged JUnit report from the last passing coordinator build.
+
+    Never fails the build: without a report the caller falls back to a count split.
+    """
+    app_id = os.environ.get("FAN_OUT_APP_ID") or os.environ["CM_PROJECT_ID"]
+    status, resp = request("GET", f"/apps/{app_id}")
+    if status != 200:
+        log(f"Could not read the app (HTTP {status}); no timings used")
+        return
+    team_id = resp["data"]["team_id"]
+    pattern = re.compile(args.artifact_pattern)
+    for branch in dict.fromkeys(filter(None, [os.environ.get("CM_BRANCH"), args.fallback_branch])):
+        query = urllib.parse.urlencode({"app_id": app_id, "workflow_id": args.workflow_id,
+                                        "branch": branch, "status": "finished", "page_size": 1})
+        status, resp = request("GET", f"/teams/{team_id}/builds?{query}")
+        if status != 200 or not resp["data"]:
+            continue
+        build = resp["data"][0]
+        for artifact in build.get("artifacts", []):
+            files = download_matching(artifact, pattern, os.path.dirname(args.output) or ".")
+            if files:
+                os.replace(files[0], args.output)
+                log(f"Using timings from build {build['id']} on {branch}")
+                return
+    log("No earlier passing run with a merged report; no timings used")
+
+
+def read_suites(path, source):
+    """Return the <testsuite> elements in a JUnit file, tagged with their source."""
+    root = ET.parse(path).getroot()
+    suites = [root] if root.tag == "testsuite" else root.iter("testsuite")
+    result = []
+    for suite in suites:
+        # Nested suites are flattened; only suites that hold test cases are kept.
+        if suite.find("testcase") is None:
+            continue
+        suite.set("name", f"[{source}] {suite.get('name', os.path.basename(path))}")
+        result.append(suite)
+    return result
+
+
+def count(suite):
+    cases = suite.findall("testcase")
+    failures = sum(1 for c in cases if c.find("failure") is not None)
+    errors = sum(1 for c in cases if c.find("error") is not None)
+    skipped = sum(1 for c in cases if c.find("skipped") is not None)
+    duration = sum(float(c.get("time") or 0) for c in cases)
+    return len(cases), failures, errors, skipped, duration
+
+
+def merge(sources, output):
+    merged = ET.Element("testsuites", name="fan-out merged results")
+    totals = [0, 0, 0, 0, 0.0]
+    per_source = {}
+    for source, files in sources.items():
+        per_source[source] = [0, 0, 0, 0, 0.0]
+        for path in files:
+            for suite in read_suites(path, source):
+                tests, failures, errors, skipped, duration = count(suite)
+                suite.set("tests", str(tests))
+                suite.set("failures", str(failures))
+                suite.set("errors", str(errors))
+                suite.set("skipped", str(skipped))
+                suite.set("time", f"{duration:.3f}")
+                merged.append(suite)
+                for i, value in enumerate((tests, failures, errors, skipped, duration)):
+                    totals[i] += value
+                    per_source[source][i] += value
+    for key, value in zip(("tests", "failures", "errors", "skipped"), totals):
+        merged.set(key, str(value))
+    merged.set("time", f"{totals[4]:.3f}")
+    os.makedirs(os.path.dirname(output) or ".", exist_ok=True)
+    ET.ElementTree(merged).write(output, encoding="utf-8", xml_declaration=True)
+    return totals, per_source
+
+
+def wait(args):
+    with open(STATE_FILE) as f:
+        state = json.load(f)
+    app_id, children = state["app_id"], state["children"]
+    deadline = state["started_at"] + args.timeout
+    pending = {c["build_id"]: c for c in children}
+    builds = {}
+
+    def cancel_pending(reason):
+        log(f"{reason}: canceling {len(pending)} unfinished child build(s)")
+        for build_id, child in pending.items():
+            log(f"  {child['name']}: {'canceled' if cancel(build_id) else 'cancel request failed'}")
+
+    log(f"Waiting for {len(pending)} child build(s), timeout {args.timeout}s")
     while pending:
-        if elapsed >= TIMEOUT_SECONDS:
-            print(f"ERROR: Timed out after {TIMEOUT_SECONDS}s. Still pending: {pending}")
-            sys.exit(1)
-        time.sleep(POLL_INTERVAL)
-        elapsed += POLL_INTERVAL
-        for bid in list(pending):
-            build  = get_build(bid, team_id, token)
-            status = build.get("status", "unknown")
-            if status in TERMINAL_STATUSES:
-                pending.discard(bid)
-                results[bid] = build
-                print(f"  Build {bid} → {status}")
-                if status not in {"finished", "skipped"}:
-                    print(f"ERROR: Build {bid} ended with '{status}'. Aborting.")
-                    sys.exit(1)
-        if pending:
-            print(f"  Waiting ({elapsed}s elapsed, {len(pending)} build(s) still running)...")
-    return results
+        for build_id in list(pending):
+            status, resp = request("GET", f"/builds/{build_id}")
+            if status == 404 and time.time() - state["started_at"] < 300:
+                continue  # A newly accepted build can 404 for a short while.
+            if status != 200:
+                log(f"  {pending[build_id]['name']}: HTTP {status} {resp}")
+                continue
+            build = resp["data"]
+            if build["status"] in TERMINAL:
+                builds[build_id] = build
+                log(f"  {pending.pop(build_id)['name']}: {build['status']} "
+                    f"on {build.get('instance_type')} at {(build.get('commit') or {}).get('hash')}")
+        if not pending:
+            break
+        if time.time() > deadline:
+            cancel_pending("Timeout reached")
+            break
+        time.sleep(args.poll)
 
-def extract_artifact_url(build_result, ext):
-    for artifact in build_result.get("artifacts", []):
-        if artifact.get("name", "").endswith(ext):
-            return artifact.get("short_lived_download_url")
-    return None
+    problems = []
+    local = sorted(f for pattern in args.local_results for f in glob.glob(pattern, recursive=True))
+    sources = {args.local_name: local}
+    if not local:
+        problems.append(f"{args.local_name}: no local JUnit results found")
+
+    pattern = re.compile(args.artifact_pattern)
+    for child in children:
+        name, build_id = child["name"], child["build_id"]
+        build = builds.get(build_id)
+        sources[name] = []
+        if build is None:
+            problems.append(f"{name}: did not finish before the timeout ({build_url(app_id, build_id)})")
+            continue
+        if build["status"] != "finished":
+            problems.append(f"{name}: ended with status '{build['status']}' ({build_url(app_id, build_id)})")
+        for artifact in build.get("artifacts", []):
+            try:
+                sources[name] += download_matching(artifact, pattern, os.path.join(args.download_dir, name))
+            except RuntimeError as err:
+                problems.append(f"{name}: {err}")
+        if not sources[name]:
+            problems.append(f"{name}: no JUnit artifact matching '{args.artifact_pattern}'")
+
+    totals, per_source = merge(sources, args.output)
+    log("\nResults by build:")
+    for source, (tests, failures, errors, skipped, duration) in per_source.items():
+        log(f"  {source:<14} tests={tests:<5} failures={failures:<4} errors={errors:<4} "
+            f"skipped={skipped:<4} time={duration:.1f}s")
+    tests, failures, errors, skipped, duration = totals
+    log(f"  {'TOTAL':<14} tests={tests:<5} failures={failures:<4} errors={errors:<4} "
+        f"skipped={skipped:<4} time={duration:.1f}s")
+    log(f"Merged report: {args.output}")
+
+    if failures or errors:
+        problems.append(f"{failures} failed and {errors} errored test(s)")
+    if problems:
+        log("\nFan-in failed:")
+        for problem in problems:
+            log(f"  - {problem}")
+        sys.exit(1)
+    log("\nAll child builds finished and all tests passed.")
+
 
 def main():
-    token   = get_env("CM_API_TOKEN")
-    app_id  = get_env("CM_APP_ID")
-    branch  = get_env("CM_BRANCH")
-    team_id = get_env("CM_TEAM_ID")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
 
-    # FAN OUT: trigger all module builds simultaneously
-    print(f"\n=== Fanning out to {len(MODULE_BUILDS)} module build(s) on '{branch}' ===")
-    triggered = []
-    for module in MODULE_BUILDS:
-        wf_id    = module["workflow_id"]
-        extra    = module.get("env")
-        build_id = trigger_build(app_id, wf_id, branch, token, extra_env=extra)
-        triggered.append((build_id, module))
+    p_start = sub.add_parser("start", help="start the child builds")
+    p_start.add_argument("--plan", required=True, help="JSON file describing the child builds")
+    p_start.add_argument("--split", help="optional JSON file mapping shard index to test files")
+    p_start.set_defaults(func=start)
 
-    # WAIT: poll until every module build is done
-    print("\n=== Waiting for all module builds ===")
-    build_id_map = {build_id: module for build_id, module in triggered}
-    results      = wait_for_builds(list(build_id_map.keys()), team_id, token)
+    p_last = sub.add_parser("last-report", help="download the merged report of the last passing run")
+    p_last.add_argument("--workflow-id", required=True, help="the coordinator workflow")
+    p_last.add_argument("--artifact-pattern", default=r"fan-out-merged\.xml$")
+    p_last.add_argument("--fallback-branch", default="main",
+                        help="branch to look at when the current branch has no passing run")
+    p_last.add_argument("--output", required=True)
+    p_last.set_defaults(func=last_report)
 
-    # COLLECT artifacts — skipped builds produce no artifact and are silently skipped
-    print("\n=== Collecting artifact URLs ===")
-    artifact_env = {}
-    for build_id, result in results.items():
-        module = build_id_map[build_id]
-        wf_id  = module["workflow_id"]
-        if result.get("status") == "skipped":
-            print(f"  {wf_id} was skipped (no changes detected) — no artifact")
-            continue
-        ext = module.get("artifact_ext", ".aar")
-        url = extract_artifact_url(result, ext)
-        if not url:
-            print(f"ERROR: No {ext} artifact found for {wf_id} (build {build_id})")
-            sys.exit(1)
-        key = wf_id.upper().replace("-", "_").replace("BUILD_", "") + "_ARTIFACT_URL"
-        artifact_env[key] = url
-        print(f"  {key} = {url[:60]}...")
+    p_wait = sub.add_parser("wait", help="wait for the child builds and merge their results")
+    p_wait.add_argument("--local-results", action="append", default=[],
+                        help="glob for the coordinator's own JUnit files (repeatable)")
+    p_wait.add_argument("--local-name", default="coordinator",
+                        help="label for the coordinator's own results in the merged report")
+    p_wait.add_argument("--output", required=True, help="path of the merged JUnit file")
+    p_wait.add_argument("--artifact-pattern", default=r"\.xml$",
+                        help="regex matching the names of the JUnit files in child artifacts")
+    p_wait.add_argument("--download-dir", default="fan-out-results")
+    p_wait.add_argument("--timeout", type=int, default=int(os.environ.get("FAN_OUT_TIMEOUT", "3600")),
+                        help="seconds from start until unfinished children are canceled")
+    p_wait.add_argument("--poll", type=int, default=20, help="seconds between status checks")
+    p_wait.set_defaults(func=wait)
 
-    # FAN IN: trigger host app build with all artifact URLs
-    print(f"\n=== Fanning in: triggering {HOST_WORKFLOW_ID} ===")
-    trigger_build(app_id, HOST_WORKFLOW_ID, branch, token, extra_env=artifact_env)
-    print("\n=== Done. All module builds succeeded. Host build triggered. ===")
+    args = parser.parse_args()
+    args.func(args)
+
 
 if __name__ == "__main__":
     main()
 {{< /highlight >}}
+{{< /collapsible >}}
 
-### Step 3: Define coordinator and host app workflows
+## Setting up the workflows
+
+### Child workflow
+
+A child workflow is an ordinary workflow that follows a few rules:
+
+- It has no `triggering` section. Only the coordinator starts it.
+- It reads its share of the work from environment variables, with defaults in `vars` so that you can also start it by hand.
+- It lists its JUnit files under `artifacts`, so the coordinator can download them. A `test_report` on the same files shows the results in the child build too.
+- It writes its JUnit files even when tests fail, and only then exits with the test command's exit code. Codemagic publishes the artifacts of failed builds, so the coordinator still gets the results.
+- Its first step checks out the coordinator's commit. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit).
+
+This is the child workflow of the Kotlin Multiplatform sample. It runs on Linux for Android, and on a Mac when the coordinator asks for iOS:
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  # --- PLATFORM TESTS ---
+  # One workflow for both platforms. The coordinator starts it through the
+  # REST API with PLATFORM=ios and instance_type mac_mini_m2, overriding the
+  # Linux defaults below.
+  kmp-platform-tests:
+    name: KMP platform tests
+    instance_type: linux_x2
+    max_build_duration: 45
+    environment:
+      java: 21
+      xcode: latest
+      vars:
+        PLATFORM: android
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+        - $HOME/.konan
+    scripts:
+      - name: Check out the coordinator's commit
+        script: ci/checkout_commit.sh
+      - name: Run tests
+        script: ci/run_platform_tests.sh "$PLATFORM"
+        test_report: test-results/*/*.xml
+    artifacts:
+      - test-results/*/*.xml
+{{< /highlight >}}
+
+### Coordinator workflow
+
+The coordinator starts the children only after its own setup has succeeded, so a broken setup doesn't leave children running. Its own test step uses `ignore_failure: true`, so the wait step always runs and reports every failure.
 
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
   # --- COORDINATOR ---
-  # Triggered by git push. Runs no builds itself — orchestrates via API.
-  # Linux is sufficient: the coordinator only runs a Python script.
-  coordinator:
-    name: Coordinator (fan-out / fan-in)
-    instance_type: linux_x2
-    max_build_duration: 180   # Must exceed the longest expected full-run time
-    environment:
-      groups:
-        - orchestration_credentials   # CM_API_TOKEN, CM_APP_ID, CM_TEAM_ID
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: true
-    scripts:
-      - name: Run fan-out / fan-in orchestration
-        script: python3 ci/orchestrate.py
-
-  # --- HOST APP (Android) ---
-  # API-triggered only — no triggering block.
-  # Receives module artifact URLs as environment variables.
-  build-host-app:
-    name: Build Host App
+  # Runs on Linux: starts the iOS tests on a Mac, runs the Android tests
+  # itself, then merges both results into one report.
+  kmp-tests:
+    name: KMP tests (Android + iOS in parallel)
     instance_type: linux_x2
     max_build_duration: 60
     environment:
+      java: 21
       groups:
-        - orchestration_credentials
-      android_signing:
-        - keystore_reference
+        - codemagic_api # CODEMAGIC_API_TOKEN
       vars:
-        # Defaults allow manual test runs. Coordinator overrides at runtime.
-        FEATURE_FORYOU_ARTIFACT_URL: ""
-        SHARED_MODULE_ARTIFACT_URL: ""
-        FEATURE_GENERIC_ARTIFACT_URL: ""
+        FAN_OUT_TIMEOUT: 2400 # cancel the iOS build if it runs longer than 40 minutes
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+    # Pushes to main and pull requests into main. Pushes to other branches
+    # don't start a run, so an open pull request isn't tested twice.
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: false # for pull requests, match the target branch
     scripts:
-      - name: Download module artifacts
+      - name: Start iOS test build
+        script: python3 ci/fan_out.py start --plan ci/fan-out-plan.json
+      - name: Run Android tests on this machine
+        script: ci/run_platform_tests.sh android
+        # Keep going so the wait step always runs and reports every failure.
+        ignore_failure: true
+      - name: Wait for iOS tests and merge results
         script: |
-          mkdir -p artifacts/modules
-          for VAR in \
-            FEATURE_FORYOU_ARTIFACT_URL \
-            SHARED_MODULE_ARTIFACT_URL \
-            FEATURE_GENERIC_ARTIFACT_URL; do
-            URL="${!VAR}"
-            [ -z "$URL" ] && echo "INFO: $VAR is empty — skipping" && continue
-            FILENAME=$(basename "$URL" | cut -d'?' -f1)
-            echo "Downloading $FILENAME..."
-            curl -fsSL "$URL" -o "artifacts/modules/$FILENAME"
-          done
-
-      - name: Build host app with pre-built module artifacts
-        script: |
-          # Point Gradle at the local Maven repo containing the pre-built AARs.
-          # Your build.gradle should reference localModules as a repository.
-          cp artifacts/modules/*.aar localModules/
-          ./gradlew :app:bundleRelease \
-            --build-cache \
-            --no-daemon
-
+          python3 ci/fan_out.py wait \
+            --local-name android \
+            --local-results "test-results/android/*.xml" \
+            --output test-results/merged/fan-out-merged.xml
+        test_report: test-results/merged/fan-out-merged.xml
     artifacts:
-      - app/build/outputs/bundle/**/*.aab
+      - test-results/merged/fan-out-merged.xml
 {{< /highlight >}}
 
-{{<notebox>}}
-**Note:** The `short_lived_download_url` returned by the v3 API expires after a limited window.
+Set `max_build_duration` higher than `FAN_OUT_TIMEOUT` plus the coordinator's own work, so the script can cancel the children before the coordinator itself times out.
 
-⚠️ Verify before publishing: Confirm the exact expiry window of `short_lived_download_url` and add it here. For pipelines where the host app build may be delayed by concurrency queuing, publish module artifacts to a stable store (S3, Artifactory, Nexus) in the module workflow and pass a stable URL to the host build instead.
+## What the coordinator reports
+
+The wait step prints the final status of every child, a line of results per build and the totals. This is the output of a sharded run in which one test failed in shard 2:
+
+{{< highlight text "style=paraiso-dark">}}
+Waiting for 2 child build(s), timeout 1800s
+  shard-1: finished on linux_x2 at 0458ee5b2544b7ece63d9eb4c8dd83f6d035c90f
+  shard-2: failed on linux_x2 at 0458ee5b2544b7ece63d9eb4c8dd83f6d035c90f
+
+Results by build:
+  shard-0        tests=17    failures=0    errors=0    skipped=0    time=155.5s
+  shard-1        tests=18    failures=0    errors=0    skipped=0    time=153.5s
+  shard-2        tests=15    failures=1    errors=0    skipped=0    time=157.8s
+  TOTAL          tests=50    failures=1    errors=0    skipped=0    time=466.8s
+Merged report: test-results/merged/fan-out-merged.xml
+
+Fan-in failed:
+  - shard-2: ended with status 'failed' (https://codemagic.io/app/<app ID>/build/<build ID>)
+  - 1 failed and 0 errored test(s)
+{{< /highlight >}}
+
+In the build overview, the coordinator's wait step shows the merged report. Every suite is prefixed with the build it came from, such as `[shard-2]` or `[ios]`, and failing suites are listed first.
+
+## Failure handling
+
+| What happens | What the coordinator does |
+|---|---|
+| A test fails in a child | Waits for every child, merges all results, lists every failing test with the child it came from, and fails. |
+| A child fails before writing results | Reports `no JUnit artifact` for that child and fails. |
+| A child ends `skipped`, `canceled` or `timeout` | Reports the status with a link to the build. Missing tests count as a failure. |
+| Children are still running at `FAN_OUT_TIMEOUT` | Cancels them through the cancel endpoint, keeps the results it already has, reports each canceled child as `did not finish before the timeout` and fails. |
+| A start request fails | Cancels the children that already started and fails. |
+| The coordinator itself is canceled | Nothing: the script is stopped before it can react, and the children keep running. See the note below. |
+
+{{<notebox>}}
+**Note:** Canceling a coordinator build doesn't cancel its children. They run until they finish or reach their own `max_build_duration`, so keep that limit close to how long a child normally takes. To stop them, filter the builds list by the `parent-<build ID>` label and cancel them, or cancel them through the API.
 {{</notebox>}}
 
----
+## Pinning child builds to the coordinator's commit
 
-## Choosing an approach
+The start request takes a branch or a tag, not a commit. If someone pushes to the branch while the coordinator is running, the children start from the newer commit and test different code than the coordinator.
 
-**Start with Approach 1 or 2.** For most teams, enabling Gradle `--parallel` and the build cache on a single VM provides a 30–60% build time reduction immediately, with no external services and no coordination complexity. Add `cache_paths` for `~/.gradle/caches` and Gradle handles the rest.
+The coordinator passes its own commit (`CM_COMMIT`) to every child as `FAN_OUT_COMMIT`. The first step of the child workflow checks that commit out if the branch has moved:
 
-**Move to Approach 3 when:**
-- Single-VM parallel builds are still too slow — typically when individual module builds take 5+ minutes and you have 15+ modules
-- You are building KMP and want iOS framework compilation (macOS) and Android module builds (Linux) to run simultaneously on separate machines
-- You need per-module build status visibility for CI attribution across large multi-team projects
+{{< highlight bash "style=paraiso-dark">}}
+#!/usr/bin/env bash
+# Child builds are started by branch name, so a push that lands while the
+# coordinator runs would make them test a newer commit. The coordinator passes
+# its own commit in FAN_OUT_COMMIT; check that commit out if the branch moved.
+set -euo pipefail
 
-For KMP specifically, Approach 3 provides a strong argument for Codemagic even beyond speed: iOS framework compilation via Kotlin/Native requires macOS and Xcode. Codemagic's Apple Silicon Mac mini VMs (M2 and M4) are the natural home for this workload.
+head=$(git rev-parse HEAD)
+if [ -z "${FAN_OUT_COMMIT:-}" ] || [ "$head" = "$FAN_OUT_COMMIT" ]; then
+  echo "Testing $head"
+  exit 0
+fi
 
-| | Approach 1: Gradle | Approach 2: Melos | Approach 3: Multi-machine |
-|---|---|---|---|
-| **Framework** | Android, KMP | Flutter | Any |
-| **Machines used** | 1 | 1 | N (one per module group) |
-| **External services needed** | None (or optional remote cache) | None | None |
-| **Setup complexity** | Low | Low | Medium |
-| **Per-module build visibility** | ❌ | ❌ | ✅ |
-| **iOS + Android in parallel** | ⚠️ (sequential on one machine) | ⚠️ (sequential on one machine) | ✅ |
-| **Scales to 50+ modules** | ⚠️ (CPU-bound) | ⚠️ (CPU-bound) | ✅ |
+echo "Branch is at $head, coordinator is at $FAN_OUT_COMMIT. Checking out $FAN_OUT_COMMIT."
+git cat-file -e "$FAN_OUT_COMMIT^{commit}" 2>/dev/null || git fetch --depth=1 origin "$FAN_OUT_COMMIT"
+git checkout --detach --force "$FAN_OUT_COMMIT"
+{{< /highlight >}}
 
----
+- If the commit is part of the clone, which it usually is, the script checks it out directly.
+- If it isn't, for example with a shallow clone, the script fetches that one commit from the remote. On GitHub this works for any commit that is part of the repository's history.
+- If the commit can't be found, the step fails with `not our ref`, so the child doesn't silently test other code.
 
-## Handling failures
+{{<notebox>}}
+**Note:** The child build reads `codemagic.yaml` from the branch before this step runs, so if the workflow definition itself changed in the newer commit, the child uses the newer definition with the older code.
+{{</notebox>}}
 
-**A module build fails (Approach 3).** The coordinator exits non-zero immediately. The host app build is never triggered. Add a Slack or email notification in the coordinator workflow's `publishing` section to alert the relevant team.
+## Child build artifacts
 
-**The coordinator times out.** Set `max_build_duration` on the coordinator generously — it must cover the full time from triggering module builds to the host build being dispatched, not just the coordinator script's own execution time.
+- **Files are zipped.** Codemagic packs the files a workflow's `artifacts` patterns match into one `<app name>_<build number>_artifacts.zip`, even when only one file matches. The coordinator downloads the zip and reads the JUnit files from it.
+- **Artifacts of failed builds are published.** A child whose tests failed still delivers its JUnit files.
+- **Download links.** `GET /api/v3/builds/{build_id}` returns a new `short_lived_download_url` for every artifact each time you call it. The link works without the API token, so treat it like a password and don't print it in build logs. It stops working after a while: a link tested 67 minutes after it was issued still worked, and links tested after three hours returned `400` with `URL is expired`.
 
-**An artifact URL expires (Approach 3).** The `short_lived_download_url` has a limited validity window. For production pipelines, publish module artifacts to a stable external store in each module workflow's `publishing` step and pass a stable URL to the host build instead.
+Read the artifacts right after the child finishes, as the coordinator does, and pass build IDs rather than download links between builds. A build that needs another build's files can always ask the API for a fresh link.
 
----
+## Concurrency
+
+Every machine in the fan-out is a concurrent build: a coordinator with two children uses three. If your team runs more builds than its concurrency allows, children wait in the queue while their coordinator keeps its slot.
+
+- Count machines per run, not per workflow. Three pull requests that each fan out to three machines need nine concurrent builds to run without waiting.
+- Make sure one event starts one coordinator. See [Pull request status checks](#pull-request-status-checks) for a trigger setup that doesn't run a pull request twice.
+- Start children with a `priority` above `0`. Builds started by webhooks always have priority `0`, so queued children start before newly triggered coordinators take the free slots.
+- Keep `FAN_OUT_TIMEOUT` and the coordinator's `max_build_duration` realistic. If children can't start because every slot is taken, the timeout ends the run and cancels them instead of holding the slots.
+
+## Pull request status checks
+
+Child builds post their own checks to the pull request, next to the coordinator's. Each check is named after its workflow's `name`, so a Flutter run with three shards shows **Flutter tests (3 shards)** for the coordinator and **Flutter test shard** for the children.
+
+Children of one workflow share a check name, and the pull request shows only the latest run for each name. If shard 1 fails and shard 2 passes after it, the shard check can show as passing. The coordinator's check is the one that covers every result:
+
+- In branch protection, require the coordinator's check only.
+- Give child workflows a `name` that makes clear they are part of a run, such as `Flutter test shard`, so reviewers know to look at the coordinator first.
+
+If a coordinator triggers on pushes to every branch and on pull requests, a push to a branch with an open pull request starts two coordinators for the same commit, each with its own children, and both post checks. The sample coordinators avoid this by triggering on pushes to `main` and pull requests into `main` only, as in the [coordinator workflow](#coordinator-workflow) above.
+
+## `when: changeset` and API-started builds
+
+[`when: changeset`](/yaml-running-builds/starting-builds-automatically/#using-changeset-inside-when) doesn't skip builds started through the API. Three builds of a workflow with a `changeset` condition, started through the API one after another on the same commit with no change in the watched folder, all ran.
+
+Don't add `when` conditions to child workflows anyway. A skipped child means tests that didn't run, and the coordinator treats a `skipped` child as a failure. To run fewer tests when only part of the repository changed, decide in the coordinator which children to start.
 
 ## Further reading
 
-- [Starting builds automatically — changeset conditions](https://docs.codemagic.io/yaml-running-builds/starting-builds-automatically/)
-- [Codemagic REST API — Builds](https://docs.codemagic.io/rest-api/builds/)
-- [Environment variable groups](https://docs.codemagic.io/yaml-basic-configuration/configuring-environment-variables/)
-- [Dependency caching](https://docs.codemagic.io/knowledge-codemagic/caching/)
-- [Monorepo support in Codemagic](https://docs.codemagic.io/partials/monorepo-apps/)
-- [Google: Now in Android — multi-module reference project](https://github.com/android/nowinandroid)
-- [Melos documentation](https://melos.invertase.dev/)
-- [Gradle Build Cache](https://docs.gradle.org/current/userguide/build_cache.html)
-- [Gradle parallel project execution](https://docs.gradle.org/current/userguide/multi_project_configuration_and_execution.html#parallel_execution)
+- [Fan-out / fan-in for Flutter](/yaml-running-builds/fan-out-fan-in-flutter/)
+- [Fan-out / fan-in for Kotlin Multiplatform](/yaml-running-builds/fan-out-fan-in-kmp/)
+- [Builds API](/rest-api/builds/) and the [API reference](https://codemagic.io/api/v3/schema#tag/builds)
+- [Build statuses](/yaml-running-builds/build-statuses/)
+- [Priority builds](/yaml-running-builds/priority-builds/)
+- [Testing with codemagic.yaml](/yaml-testing/testing/)
+- [Environment variables](/yaml-basic-configuration/environment-variables/)
