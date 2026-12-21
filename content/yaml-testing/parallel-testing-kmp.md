@@ -1,8 +1,8 @@
 ---
-title: Fan-out / fan-in for Kotlin Multiplatform
-linkTitle: Fan-out / fan-in for KMP
+title: Running KMP iOS and Android tests in parallel
+linkTitle: Parallel KMP tests
 description: Run Kotlin Multiplatform iOS tests on a Mac and Android tests on Linux at the same time, with one merged test report
-weight: 7
+weight: 9
 keywords:
   - Kotlin Multiplatform CI
   - KMP iOS tests macOS
@@ -12,7 +12,7 @@ keywords:
   - iosSimulatorArm64Test
 ---
 
-Kotlin/Native tests for iOS need macOS, while Android host tests run on any machine. On one Mac they run one after the other. This page shows how to run them at the same time on two machines, iOS on a Mac and Android on Linux, and publish one merged test report. It builds on [Fan-out / fan-in builds](/yaml-running-builds/fan-out-fan-in-builds/), which explains the coordinator, the REST API calls and failure handling.
+Kotlin/Native tests for iOS need macOS, while Android host tests run on any machine. On one Mac they run one after the other. This page shows how to run them at the same time on two machines, iOS on a Mac and Android on Linux, and publish one merged test report. It builds on [Parallel testing on multiple machines](/yaml-testing/parallel-testing/), which explains the coordinator, the REST API calls and failure handling.
 
 Every configuration on this page comes from the [Kotlin Multiplatform sample project](https://github.com/todah-zg/fan-out-fan-in-kmp-sample), where it ran on Codemagic.
 
@@ -21,8 +21,8 @@ Every configuration on this page comes from the [Kotlin Multiplatform sample pro
 | Item | Where to get it |
 |---|---|
 | A KMP module with Android and iOS targets | The sample uses the [Android Gradle library plugin for KMP](https://developer.android.com/kotlin/multiplatform/plugin) (`com.android.kotlin.multiplatform.library`, AGP 9) with host tests enabled, and the `iosSimulatorArm64` target. |
-| Codemagic API token in a variable group | See [Configuring environment variables](/yaml-running-builds/fan-out-fan-in-builds/#configuring-environment-variables). |
-| `ci/fan_out.py` in your repository | See [The coordinator script](/yaml-running-builds/fan-out-fan-in-builds/#the-coordinator-script). |
+| Codemagic API token in a variable group | See [Configuring environment variables](/yaml-testing/parallel-testing/#configuring-environment-variables). |
+| `ci/fan_out.py` in your repository | See [The coordinator script](/yaml-testing/parallel-testing/#the-coordinator-script). |
 
 The sample's test tasks are `:shared:testAndroidHostTest` for Android and `:shared:iosSimulatorArm64Test` for iOS. Gradle writes their JUnit XML to `shared/build/test-results/<task name>/`.
 
@@ -208,8 +208,8 @@ The sample's test suite is small: on one Mac with a warm cache, its whole build 
 
 ## Further reading
 
-- [Fan-out / fan-in builds](/yaml-running-builds/fan-out-fan-in-builds/): coordinator script, API calls, failure handling, concurrency
-- [Fan-out / fan-in for Flutter](/yaml-running-builds/fan-out-fan-in-flutter/)
+- [Parallel testing on multiple machines](/yaml-testing/parallel-testing/): coordinator script, API calls, failure handling, concurrency
+- [Sharding Flutter tests across machines](/yaml-testing/parallel-testing-flutter/)
 - [Testing with codemagic.yaml](/yaml-testing/testing/)
 - [Android Gradle library plugin for KMP](https://developer.android.com/kotlin/multiplatform/plugin)
 - [Kotlin Multiplatform testing](https://kotlinlang.org/docs/multiplatform/multiplatform-run-tests.html)

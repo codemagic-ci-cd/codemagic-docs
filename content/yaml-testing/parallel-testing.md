@@ -1,11 +1,10 @@
 ---
-title: Fan-out / fan-in builds
-linkTitle: Fan-out / fan-in builds
+title: Parallel testing on multiple machines
+linkTitle: Parallel testing on multiple machines
 description: Run tests on several machines at once with the Codemagic REST API and publish one merged test report
-weight: 5
-aliases:
-  - /yaml-running-builds/fan-out-fan-in
+weight: 7
 keywords:
+  - parallel testing
   - fan-out fan-in
   - parallel tests multiple machines
   - test sharding CI
@@ -15,7 +14,7 @@ keywords:
   - Codemagic REST API start build
 ---
 
-A fan-out / fan-in build splits one job across several build machines (the fan-out), waits for all of them and combines their results (the fan-in). You can do this today with the [Codemagic REST API](/rest-api/builds/): one workflow, the **coordinator**, starts the other builds, runs its own share of the work, waits for the rest and publishes one merged test report.
+When your tests take too long on one machine, or need two operating systems, you can run them on several build machines at the same time and publish one merged test report. This pattern is often called fan-out / fan-in: the work is split across several machines (the fan-out), and their results are collected and combined (the fan-in). You can do this today with the [Codemagic REST API](/rest-api/builds/): one workflow, the **coordinator**, starts the other builds, runs its own share of the work, waits for the rest and publishes one merged test report.
 
 Two cases come up most often:
 
@@ -28,8 +27,8 @@ Two cases come up most often:
 
 This page explains the shared pattern: how the coordinator works, the API calls it makes, failure handling and the limits to plan for. The framework pages build on it with complete configurations:
 
-- [Fan-out / fan-in for Flutter](/yaml-running-builds/fan-out-fan-in-flutter/): tune Melos on one machine, then shard `flutter test` across machines.
-- [Fan-out / fan-in for Kotlin Multiplatform](/yaml-running-builds/fan-out-fan-in-kmp/): iOS tests on a Mac and Android tests on Linux in parallel.
+- [Sharding Flutter tests across machines](/yaml-testing/parallel-testing-flutter/): tune Melos on one machine, then shard `flutter test` across machines.
+- [Running KMP iOS and Android tests in parallel](/yaml-testing/parallel-testing-kmp/): iOS tests on a Mac and Android tests on Linux in parallel.
 
 Every configuration on these pages comes from two sample projects where it ran on Codemagic: the [Flutter sample](https://github.com/todah-zg/fan-out-fan-in-flutter-sample) and the [Kotlin Multiplatform sample](https://github.com/todah-zg/fan-out-fan-in-kmp-sample).
 
@@ -39,10 +38,10 @@ Every extra machine uses one of your team's concurrent builds and repeats the se
 
 - Run independent packages or modules in parallel: `melos exec --concurrency` for Flutter, `org.gradle.parallel=true` for Gradle.
 - [Cache dependencies](/knowledge-codemagic/caching/) such as `~/.pub-cache`, `~/.gradle/caches` and `~/.konan`.
-- In a Melos workspace, resolve dependencies once with `melos bootstrap` and run `flutter test --no-pub`. See [Start with one machine](/yaml-running-builds/fan-out-fan-in-flutter/#start-with-one-machine).
+- In a Melos workspace, resolve dependencies once with `melos bootstrap` and run `flutter test --no-pub`. See [Start with one machine](/yaml-testing/parallel-testing-flutter/#start-with-one-machine).
 - Use a larger [instance type](/knowledge-codemagic/machine-type/).
 
-Move to fan-out when the tests are still too slow after that, so that the time saved on tests is clearly larger than the setup time of the extra machines, or when the work needs two operating systems, such as iOS tests that need macOS next to Android tests that run on Linux.
+Move to several machines when the tests are still too slow after that, so that the time saved on tests is clearly larger than the setup time of the extra machines, or when the work needs two operating systems, such as iOS tests that need macOS next to Android tests that run on Linux.
 
 ## How it works
 
@@ -74,7 +73,7 @@ flowchart TD
 |---|---|
 | A Codemagic team with enough concurrent builds | Every machine in the fan-out runs at the same time. See [Concurrency](#concurrency). |
 | Codemagic API token | **Account settings > API token**. See [Authentication](/rest-api/codemagic-rest-api/#authentication). |
-| Tests that write JUnit XML | Gradle writes JUnit XML by default. Flutter's JSON test output can be converted, as shown on the [Flutter page](/yaml-running-builds/fan-out-fan-in-flutter/#run-one-shards-files). |
+| Tests that write JUnit XML | Gradle writes JUnit XML by default. Flutter's JSON test output can be converted, as shown on the [Flutter page](/yaml-testing/parallel-testing-flutter/#run-one-shards-files). |
 | Python 3 on the build machine | Available on Codemagic's macOS and Linux machines. The coordinator script uses only the standard library. |
 
 ## Configuring environment variables
@@ -139,7 +138,7 @@ Right after a start request returns, `GET /api/v3/builds/{build_id}` can respond
 
 - `start` reads a plan file and starts the child builds. If one start request fails, it cancels the children that already started.
 - `wait` polls the children, cancels unfinished ones at the timeout, downloads their JUnit files, merges them with the coordinator's own results and exits with a non-zero code if anything failed.
-- `last-report` downloads the merged report of the last passing coordinator build. The Flutter page uses it to [split tests by duration](/yaml-running-builds/fan-out-fan-in-flutter/#split-by-duration).
+- `last-report` downloads the merged report of the last passing coordinator build. The Flutter page uses it to [split tests by duration](/yaml-testing/parallel-testing-flutter/#split-by-duration).
 
 The plan file lists the child builds, in one of two forms. With `shards`, the coordinator is shard `0` and the script starts shards `1` to `N-1` of one workflow, each with `SHARD_INDEX` and `SHARD_TOTAL` set:
 
@@ -770,8 +769,8 @@ Don't add `when` conditions to child workflows anyway. A skipped child means tes
 
 ## Further reading
 
-- [Fan-out / fan-in for Flutter](/yaml-running-builds/fan-out-fan-in-flutter/)
-- [Fan-out / fan-in for Kotlin Multiplatform](/yaml-running-builds/fan-out-fan-in-kmp/)
+- [Sharding Flutter tests across machines](/yaml-testing/parallel-testing-flutter/)
+- [Running KMP iOS and Android tests in parallel](/yaml-testing/parallel-testing-kmp/)
 - [Builds API](/rest-api/builds/) and the [API reference](https://codemagic.io/api/v3/schema#tag/builds)
 - [Build statuses](/yaml-running-builds/build-statuses/)
 - [Priority builds](/yaml-running-builds/priority-builds/)

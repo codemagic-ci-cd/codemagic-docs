@@ -1,8 +1,8 @@
 ---
-title: Fan-out / fan-in for Flutter
-linkTitle: Fan-out / fan-in for Flutter
+title: Sharding Flutter tests across machines
+linkTitle: Sharding Flutter tests
 description: Speed up the tests of a Flutter Melos workspace on one machine, then shard them across several machines with one merged report
-weight: 6
+weight: 8
 keywords:
   - Flutter test sharding
   - Melos CI
@@ -12,7 +12,7 @@ keywords:
   - merge Flutter test reports
 ---
 
-This page shows how to run the tests of a Flutter [Melos](https://melos.invertase.dev/) workspace faster on Codemagic: first on one machine, then split across several machines with one merged test report. It builds on [Fan-out / fan-in builds](/yaml-running-builds/fan-out-fan-in-builds/), which explains the coordinator, the REST API calls and failure handling.
+This page shows how to run the tests of a Flutter [Melos](https://melos.invertase.dev/) workspace faster on Codemagic: first on one machine, then split across several machines with one merged test report. It builds on [Parallel testing on multiple machines](/yaml-testing/parallel-testing/), which explains the coordinator, the REST API calls and failure handling.
 
 Every configuration on this page comes from the [Flutter sample project](https://github.com/todah-zg/fan-out-fan-in-flutter-sample), where it ran on Codemagic.
 
@@ -21,8 +21,8 @@ Every configuration on this page comes from the [Flutter sample project](https:/
 | Item | Where to get it |
 |---|---|
 | A Flutter workspace that uses Melos 7 or later | Melos 7 and later use [pub workspaces](https://dart.dev/tools/pub/workspaces): the Melos configuration lives under `melos:` in the root `pubspec.yaml`, and there is no `melos.yaml`. |
-| Codemagic API token in a variable group | See [Configuring environment variables](/yaml-running-builds/fan-out-fan-in-builds/#configuring-environment-variables). |
-| `ci/fan_out.py` in your repository | See [The coordinator script](/yaml-running-builds/fan-out-fan-in-builds/#the-coordinator-script). |
+| Codemagic API token in a variable group | See [Configuring environment variables](/yaml-testing/parallel-testing/#configuring-environment-variables). |
+| `ci/fan_out.py` in your repository | See [The coordinator script](/yaml-testing/parallel-testing/#the-coordinator-script). |
 
 ## Start with one machine
 
@@ -373,7 +373,7 @@ workflows:
 }
 {{< /highlight >}}
 
-The coordinator's wait step prints the results of every shard. See [What the coordinator reports](/yaml-running-builds/fan-out-fan-in-builds/#what-the-coordinator-reports) for the output of a run in which one test failed.
+The coordinator's wait step prints the results of every shard. See [What the coordinator reports](/yaml-testing/parallel-testing/#what-the-coordinator-reports) for the output of a run in which one test failed.
 
 ## Split by duration
 
@@ -463,8 +463,8 @@ Each shard receives its list in `SHARD_FILES`.
 
 ## Further reading
 
-- [Fan-out / fan-in builds](/yaml-running-builds/fan-out-fan-in-builds/): coordinator script, API calls, failure handling, concurrency
-- [Fan-out / fan-in for Kotlin Multiplatform](/yaml-running-builds/fan-out-fan-in-kmp/)
+- [Parallel testing on multiple machines](/yaml-testing/parallel-testing/): coordinator script, API calls, failure handling, concurrency
+- [Running KMP iOS and Android tests in parallel](/yaml-testing/parallel-testing-kmp/)
 - [Testing with codemagic.yaml](/yaml-testing/testing/)
 - [Melos documentation](https://melos.invertase.dev/)
 - [Pub workspaces](https://dart.dev/tools/pub/workspaces)
