@@ -276,10 +276,17 @@ workflows:
     max_build_duration: 45
     environment:
       flutter: stable
+      groups:
+        - codemagic_api # used to cancel this build if its coordinator stops
     cache:
       cache_paths:
         - $HOME/.pub-cache
     scripts:
+      # Codemagic runs no steps in a canceled build, so the coordinator can't
+      # cancel its children. Each child cancels itself instead once its
+      # coordinator is no longer running.
+      - name: Stop when the coordinator stops
+        script: python3 ci/fan_out.py watch-parent
       - name: Check out the coordinator's commit
         script: ci/checkout_commit.sh
       - name: Install tools

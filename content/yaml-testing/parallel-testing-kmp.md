@@ -105,6 +105,8 @@ workflows:
     environment:
       java: 21
       xcode: latest
+      groups:
+        - codemagic_api # used to cancel this build if its coordinator stops
       vars:
         PLATFORM: android
     cache:
@@ -112,6 +114,11 @@ workflows:
         - $HOME/.gradle/caches
         - $HOME/.konan
     scripts:
+      # Codemagic runs no steps in a canceled build, so the coordinator can't
+      # cancel its children. Each child cancels itself instead once its
+      # coordinator is no longer running.
+      - name: Stop when the coordinator stops
+        script: python3 ci/fan_out.py watch-parent
       - name: Check out the coordinator's commit
         script: ci/checkout_commit.sh
       - name: Run tests

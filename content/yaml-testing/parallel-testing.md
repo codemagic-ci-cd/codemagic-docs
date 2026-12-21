@@ -67,6 +67,8 @@ flowchart TD
 4. It polls every child until all of them have ended. It doesn't stop at the first failure, so one run shows every failing test.
 5. It downloads each child's JUnit XML, merges it with its own results and publishes the merged file with `test_report`. The coordinator fails if any test failed or any child didn't deliver results.
 
+Each child also checks on the coordinator in the background and cancels itself if the coordinator stops early, for example because someone canceled it.
+
 ## Prerequisites
 
 | Item | Where to get it |
@@ -78,11 +80,11 @@ flowchart TD
 
 ## Configuring environment variables
 
-Store the API token in a variable group and add the group to the coordinator workflow. Child builds don't need it.
+Store the API token in a variable group and add the group to the coordinator workflow and to every child workflow. The coordinator uses it to start and follow the children, and each child uses it to [cancel itself when the coordinator stops](#canceling-the-children-with-the-coordinator).
 
 | Variable | Required | Description | Where to set it |
 |---|---|---|---|
-| `CODEMAGIC_API_TOKEN` | Yes | Codemagic API token, used to start, poll and cancel child builds and to download their artifacts. Mark it **Secret**. | Variable group, for example `codemagic_api` |
+| `CODEMAGIC_API_TOKEN` | Yes | Codemagic API token. The coordinator uses it to start, poll and cancel child builds and to download their artifacts. Children use it to check on the coordinator and cancel themselves. Mark it **Secret**. | Variable group, for example `codemagic_api`, added to the coordinator and child workflows |
 | `FAN_OUT_TIMEOUT` | No | Seconds after the children start before unfinished ones are canceled. Default `3600`. | `vars` in the coordinator workflow |
 | `FAN_OUT_FORWARD_VARS` | No | Comma-separated names of variables to copy from the coordinator to every child, for example feature flags set when starting the coordinator. | `vars`, or when starting the coordinator |
 
@@ -93,17 +95,17 @@ The coordinator reads these [built-in variables](/yaml-basic-configuration/envir
 | `CM_PROJECT_ID` | The app ID. Children are started in the same app. |
 | `CM_BRANCH`, `CM_TAG` | The ref the children are started from. For pull request builds, `CM_BRANCH` is the source branch. |
 | `CM_COMMIT` | Passed to children as `FAN_OUT_COMMIT`. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit). |
-| `CM_BUILD_ID` | Passed to children as `FAN_OUT_PARENT_BUILD_ID` and added as a `parent-<build ID>` label, so you can find a coordinator's children in the builds list. |
+| `CM_BUILD_ID` | Passed to children as `FAN_OUT_PARENT_BUILD_ID` and added as a `parent-<build ID>` label, so you can find a coordinator's children in the builds list. In a child, the build that cancels itself when the coordinator stops. |
 
 ## The API calls
 
-The coordinator uses three endpoints of the [Builds API](/rest-api/builds/). Every request sends the token in the `x-auth-token` header.
+The script uses three endpoints of the [Builds API](/rest-api/builds/). Every request sends the token in the `x-auth-token` header.
 
 | Endpoint | Used for |
 |---|---|
 | `POST /api/v3/apps/{app_id}/builds` | Start a child build. Responds `202` with the new build's ID in `data.id`. |
-| `GET /api/v3/builds/{build_id}` | Read the child's `status` and, once it has ended, its `artifacts`. |
-| `POST /api/v3/builds/{build_id}/cancel` | Cancel unfinished children. Responds `204`, or `409` if the build had already finished. |
+| `GET /api/v3/builds/{build_id}` | In the coordinator, read a child's `status` and, once it has ended, its `artifacts`. In a child, read the coordinator's `status`. |
+| `POST /api/v3/builds/{build_id}/cancel` | In the coordinator, cancel unfinished children. In a child, cancel its own build. Responds `204`, or `409` if the build had already finished. |
 
 The start request for a child looks like this:
 
@@ -134,11 +136,12 @@ Right after a start request returns, `GET /api/v3/builds/{build_id}` can respond
 
 ## The coordinator script
 
-`ci/fan_out.py` has three commands:
+`ci/fan_out.py` has four commands:
 
 - `start` reads a plan file and starts the child builds. If one start request fails, it cancels the children that already started.
 - `wait` polls the children, cancels unfinished ones at the timeout, downloads their JUnit files, merges them with the coordinator's own results and exits with a non-zero code if anything failed.
 - `last-report` downloads the merged report of the last passing coordinator build. The Flutter page uses it to [split tests by duration](/yaml-testing/parallel-testing-flutter/#split-by-duration).
+- `watch-parent` runs in a child build and cancels it when its coordinator stops. See [Canceling the children with the coordinator](#canceling-the-children-with-the-coordinator).
 
 The plan file lists the child builds, in one of two forms. With `shards`, the coordinator is shard `0` and the script starts shards `1` to `N-1` of one workflow, each with `SHARD_INDEX` and `SHARD_TOTAL` set:
 
@@ -185,11 +188,17 @@ Usage (from codemagic.yaml):
     python3 ci/fan_out.py wait --local-results "test-results/*.xml" \
         --output test-results/merged/junit.xml
 
+In each child workflow, as the first step:
+
+    python3 ci/fan_out.py watch-parent
+
 Environment:
     CODEMAGIC_API_TOKEN   Codemagic API token (store it as a secret)
     CM_PROJECT_ID         Set by Codemagic. Children are started in the same app.
     CM_BRANCH / CM_TAG    Set by Codemagic. Children are started from the same ref.
     CM_COMMIT             Set by Codemagic. Passed to children as FAN_OUT_COMMIT.
+    CM_BUILD_ID           Set by Codemagic. In a child, the build that watch-parent
+                          cancels when the coordinator stops.
     FAN_OUT_FORWARD_VARS  Optional. Comma-separated names of variables to copy
                           from the coordinator to every child build.
 
@@ -202,6 +211,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -528,6 +538,59 @@ def wait(args):
     log("\nAll child builds finished and all tests passed.")
 
 
+def watch_parent(args):
+    """In a child build: cancel the child once its coordinator stops.
+
+    Codemagic doesn't run any step of a build that is canceled or times out, so
+    the coordinator can't clean up after itself. Each child checks on its
+    coordinator instead and cancels itself when the coordinator is no longer
+    running, for example because someone canceled it.
+
+    The first check runs in the foreground so that problems such as a missing
+    token show in the build log. Then the watcher moves to the background,
+    logs to --log and the step finishes.
+    """
+    parent = os.environ.get("FAN_OUT_PARENT_BUILD_ID")
+    own = os.environ.get("CM_BUILD_ID")
+    if not parent or not own:
+        log("Not started by a coordinator, nothing to watch.")
+        return
+
+    def check():
+        """Return True when this build should stop."""
+        try:
+            status, resp = request("GET", f"/builds/{parent}")
+        except Exception as err:  # keep watching through network trouble
+            log(f"Checking the coordinator failed ({err})")
+            return False
+        if status != 200:
+            log(f"Checking the coordinator returned HTTP {status}")
+            return False
+        parent_status = resp["data"]["status"]
+        if parent_status not in TERMINAL:
+            return False
+        log(f"Coordinator {parent} is {parent_status}, canceling this build ({own})")
+        if cancel(own):
+            return True
+        log("Canceling this build failed, retrying")
+        return False
+
+    if args.loop:
+        while True:
+            time.sleep(args.poll)
+            if check():
+                return
+    if check():
+        # Wait here for the cancel to stop the build.
+        time.sleep(600)
+        return
+    log(f"Coordinator {parent} is running. Checking every {args.poll}s in the background, log: {args.log}")
+    # A new process in its own session keeps running after this step ends.
+    with open(args.log, "a") as out:
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "watch-parent", "--loop",
+                          "--poll", str(args.poll), "--log", args.log],
+                         stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -559,6 +622,12 @@ def main():
     p_wait.add_argument("--poll", type=int, default=20, help="seconds between status checks")
     p_wait.set_defaults(func=wait)
 
+    p_watch = sub.add_parser("watch-parent", help="in a child build: cancel it when its coordinator stops")
+    p_watch.add_argument("--poll", type=int, default=30, help="seconds between status checks")
+    p_watch.add_argument("--log", default="/tmp/fan-out-watch.log", help="log file of the background watcher")
+    p_watch.add_argument("--loop", action="store_true", help=argparse.SUPPRESS)
+    p_watch.set_defaults(func=watch_parent)
+
     args = parser.parse_args()
     args.func(args)
 
@@ -578,7 +647,8 @@ A child workflow is an ordinary workflow that follows a few rules:
 - It reads its share of the work from environment variables, with defaults in `vars` so that you can also start it by hand.
 - It lists its JUnit files under `artifacts`, so the coordinator can download them. A `test_report` on the same files shows the results in the child build too.
 - It writes its JUnit files even when tests fail, and only then exits with the test command's exit code. Codemagic publishes the artifacts of failed builds, so the coordinator still gets the results.
-- Its first step checks out the coordinator's commit. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit).
+- Its first step runs `python3 ci/fan_out.py watch-parent`, and it loads the variable group with the API token, so it stops when its coordinator stops. See [Canceling the children with the coordinator](#canceling-the-children-with-the-coordinator).
+- Its next step checks out the coordinator's commit. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit).
 
 This is the child workflow of the Kotlin Multiplatform sample. It runs on Linux for Android, and on a Mac when the coordinator asks for iOS:
 
@@ -595,6 +665,8 @@ workflows:
     environment:
       java: 21
       xcode: latest
+      groups:
+        - codemagic_api # used to cancel this build if its coordinator stops
       vars:
         PLATFORM: android
     cache:
@@ -602,6 +674,11 @@ workflows:
         - $HOME/.gradle/caches
         - $HOME/.konan
     scripts:
+      # Codemagic runs no steps in a canceled build, so the coordinator can't
+      # cancel its children. Each child cancels itself instead once its
+      # coordinator is no longer running.
+      - name: Stop when the coordinator stops
+        script: python3 ci/fan_out.py watch-parent
       - name: Check out the coordinator's commit
         script: ci/checkout_commit.sh
       - name: Run tests
@@ -695,17 +772,39 @@ In the build overview, the coordinator's wait step shows the merged report. Ever
 | A child ends `skipped`, `canceled` or `timeout` | Reports the status with a link to the build. Missing tests count as a failure. |
 | Children are still running at `FAN_OUT_TIMEOUT` | Cancels them through the cancel endpoint, keeps the results it already has, reports each canceled child as `did not finish before the timeout` and fails. |
 | A start request fails | Cancels the children that already started and fails. |
-| The coordinator itself is canceled | Nothing: the script is stopped before it can react, and the children keep running. See the note below. |
+| The coordinator itself is canceled or times out | Nothing, because Codemagic runs no more steps in it. Each child notices that the coordinator has stopped and cancels its own build. See the next section. |
 
-{{<notebox>}}
-**Note:** Canceling a coordinator build doesn't cancel its children. They run until they finish or reach their own `max_build_duration`, so keep that limit close to how long a child normally takes. To stop them, filter the builds list by the `parent-<build ID>` label and cancel them, or cancel them through the API.
-{{</notebox>}}
+### Canceling the children with the coordinator
+
+When a build is canceled or times out, Codemagic stops it without running any more steps, [publishing scripts](/yaml-distributing/post-publish/) included. The coordinator can't clean up after itself, so each child watches its coordinator instead.
+
+The first step of every child workflow runs `python3 ci/fan_out.py watch-parent`:
+
+1. It reads the coordinator's status once, in the foreground, and prints it to the build log. A missing token or another problem shows up here.
+1. It moves to the background, so the step finishes and the child goes on with its work.
+1. Every 30 seconds it reads the coordinator's status again. When the coordinator is no longer running, it cancels its own build through the API.
+
+If a child is still queued when its coordinator is canceled, it cancels itself in its first step, as soon as it gets a machine.
+
+These cases were tested on Codemagic:
+
+| What was canceled | Result |
+|---|---|
+| A Flutter coordinator, while its two shards were running their tests | Both shards were canceled 26 seconds after the coordinator. |
+| A Kotlin Multiplatform coordinator, while its iOS child was still preparing its machine | The iOS child was canceled in its first step. |
+
+Keep these limits in mind:
+
+- A child can run for up to 30 seconds after its coordinator stops, plus the time it takes to start if it was queued. Set `--poll` to check more often.
+- The watcher treats every status that means the coordinator has ended as a signal to stop, including `finished`. In the setup on this page, a coordinator finishes only after its wait step, when every child has already ended.
+- A child you start by hand has no `FAN_OUT_PARENT_BUILD_ID`, so the watcher does nothing.
+- If the API can't be reached, the watcher keeps trying. Keep each child's `max_build_duration` close to how long it normally takes, as a last limit.
 
 ## Pinning child builds to the coordinator's commit
 
 The start request takes a branch or a tag, not a commit. If someone pushes to the branch while the coordinator is running, the children start from the newer commit and test different code than the coordinator.
 
-The coordinator passes its own commit (`CM_COMMIT`) to every child as `FAN_OUT_COMMIT`. The first step of the child workflow checks that commit out if the branch has moved:
+The coordinator passes its own commit (`CM_COMMIT`) to every child as `FAN_OUT_COMMIT`. The child workflow's checkout step, which runs right after the watcher, checks that commit out if the branch has moved:
 
 {{< highlight bash "style=paraiso-dark">}}
 #!/usr/bin/env bash
