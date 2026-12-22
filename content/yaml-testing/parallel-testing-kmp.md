@@ -196,16 +196,18 @@ When both platforms pass, the wait step prints:
 
 {{< highlight text "style=paraiso-dark">}}
 Waiting for 1 child build(s), timeout 2400s
-  ios: finished on mac_mini_m2 at d4af3ae10d0365005eb015d6afb4ea846780c155
+  ios: finished on mac_mini_m2 at ab223a1075fb85ac266dbae415ee1403b4f3915e
 
 Results by build:
-  android        tests=10    failures=0    errors=0    skipped=0    time=0.0s
-  ios            tests=10    failures=0    errors=0    skipped=0    time=0.0s
-  TOTAL          tests=20    failures=0    errors=0    skipped=0    time=0.0s
+  android        tests=10    failures=0    errors=0    skipped=0    time=47ms
+  ios            tests=10    failures=0    errors=0    skipped=0    time=3ms
+  TOTAL          tests=20    failures=0    errors=0    skipped=0    time=50ms
 Merged report: test-results/merged/fan-out-merged.xml
 
 All child builds finished and all tests passed.
 {{< /highlight >}}
+
+The times are the test durations recorded in the JUnit files, so they don't include compiling or starting the simulator. The sample's tests take a few milliseconds each.
 
 The coordinator's wait step shows one report with every suite prefixed by its platform, such as `[android] sample.CartTest` and `[ios] sample.CartTest`. When a test fails on both platforms, the report shows both failures and the coordinator fails, even though its own Android step failed first: `ignore_failure: true` keeps the run going until every result is in.
 

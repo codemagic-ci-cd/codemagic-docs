@@ -14,16 +14,12 @@ keywords:
   - Codemagic REST API start build
 ---
 
-When your tests take too long on one machine, or need two operating systems, you can run them on several build machines at the same time and publish one merged test report. This pattern is often called fan-out / fan-in: the work is split across several machines (the fan-out), and their results are collected and combined (the fan-in). You can do this today with the [Codemagic REST API](/rest-api/builds/): one workflow, the **coordinator**, starts the other builds, runs its own share of the work, waits for the rest and publishes one merged test report.
+When your tests take too long on one machine, or need two operating systems, you can run them on several build machines at the same time and publish one merged test report. This pattern is often called fan-out / fan-in: the work is split across several machines (the fan-out), and their results are collected and combined (the fan-in). You can do this with the [Codemagic REST API](/rest-api/builds/): one workflow, the **coordinator**, starts the other builds, runs its own share of the work, waits for the rest and publishes one merged test report.
 
 Two cases come up most often:
 
 - **Cross-platform tests.** A Kotlin Multiplatform project runs its iOS tests on a Mac and its Android tests on Linux at the same time, and the build shows one combined result.
 - **Test sharding.** A test suite is too slow for one machine, so it is split into shards that run on several machines, and the results are merged.
-
-{{<notebox>}}
-**Note:** Native workflow dependencies in `codemagic.yaml` are in development. This page describes the approach that works today, using the REST API from inside a build.
-{{</notebox>}}
 
 This page explains the shared pattern: how the coordinator works, the API calls it makes, failure handling and the limits to plan for. The framework pages build on it with complete configurations:
 
@@ -86,7 +82,7 @@ Store the API token in a variable group and add the group to the coordinator wor
 |---|---|---|---|
 | `CODEMAGIC_API_TOKEN` | Yes | Codemagic API token. The coordinator uses it to start, poll and cancel child builds and to download their artifacts. Children use it to check on the coordinator and cancel themselves. Mark it **Secret**. | Variable group, for example `codemagic_api`, added to the coordinator and child workflows |
 | `FAN_OUT_TIMEOUT` | No | Seconds after the children start before unfinished ones are canceled. Default `3600`. | `vars` in the coordinator workflow |
-| `FAN_OUT_FORWARD_VARS` | No | Comma-separated names of variables to copy from the coordinator to every child, for example feature flags set when starting the coordinator. | `vars`, or when starting the coordinator |
+| `FAN_OUT_FORWARD_VARS` | No | Comma-separated names of variables to copy from the coordinator to every child, for example feature flags set when starting the coordinator. Their values are printed in each child's build log, so never list secrets here. Add the variable group to the child workflow instead. | `vars`, or when starting the coordinator |
 
 The coordinator reads these [built-in variables](/yaml-basic-configuration/environment-variables/):
 
@@ -94,7 +90,7 @@ The coordinator reads these [built-in variables](/yaml-basic-configuration/envir
 |---|---|
 | `CM_PROJECT_ID` | The app ID. Children are started in the same app. |
 | `CM_BRANCH`, `CM_TAG` | The ref the children are started from. For pull request builds, `CM_BRANCH` is the source branch. |
-| `CM_COMMIT` | Passed to children as `FAN_OUT_COMMIT`. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit). |
+| `CM_PULL_REQUEST`, `CM_COMMIT` | In pull request builds, `CM_PULL_REQUEST` is `true` and `CM_COMMIT` is the pull request's own commit. If the commit the coordinator tested differs from `CM_COMMIT`, Codemagic's merge made a new commit, and the coordinator tells the children how to redo it. See [Testing the same code on every machine](#testing-the-same-code-on-every-machine). |
 | `CM_BUILD_ID` | Passed to children as `FAN_OUT_PARENT_BUILD_ID` and added as a `parent-<build ID>` label, so you can find a coordinator's children in the builds list. In a child, the build that cancels itself when the coordinator stops. |
 
 ## The API calls
@@ -119,7 +115,8 @@ The start request for a child looks like this:
   "environment": {
     "variables": {
       "PLATFORM": "ios",
-      "FAN_OUT_COMMIT": "<coordinator commit>",
+      "FAN_OUT_COMMIT": "<commit the coordinator tested>",
+      "FAN_OUT_TREE": "<tree hash of the coordinator's files>",
       "FAN_OUT_PARENT_BUILD_ID": "<coordinator build ID>"
     }
   }
@@ -129,7 +126,7 @@ The start request for a child looks like this:
 - `instance_type` overrides the machine type the workflow declares. The sample's `kmp-platform-tests` workflow declares `linux_x2`; started with `mac_mini_m2`, it runs on a Mac.
 - `environment.variables` override variables with the same name in the workflow's `vars`. The same workflow sets `PLATFORM: android` in `vars`; the request's `PLATFORM=ios` replaces it. These values are printed in the child's build log under **User-defined environment variables**, so never pass secrets this way. Use [variable groups](/yaml-basic-configuration/configuring-environment-variables/) for those.
 - `priority` (0 to 10) makes children start before builds that were queued with a lower priority. Builds started by webhooks always have priority `0`. See [Priority builds](/yaml-running-builds/priority-builds/) and [Concurrency](#concurrency).
-- `branch` or `tag`: exactly one is required. There is no field for a commit. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit).
+- `branch` or `tag`: exactly one is required. There is no field for a commit. See [Testing the same code on every machine](#testing-the-same-code-on-every-machine).
 - The request also accepts `inputs` for workflows with [build inputs](/knowledge-codemagic/build-inputs/), plus `environment.groups` and `environment.software_versions`. See the [API reference](https://codemagic.io/api/v3/schema#tag/builds) for every field.
 
 Right after a start request returns, `GET /api/v3/builds/{build_id}` can respond `404` for a short while. The script keeps polling.
@@ -196,7 +193,9 @@ Environment:
     CODEMAGIC_API_TOKEN   Codemagic API token (store it as a secret)
     CM_PROJECT_ID         Set by Codemagic. Children are started in the same app.
     CM_BRANCH / CM_TAG    Set by Codemagic. Children are started from the same ref.
-    CM_COMMIT             Set by Codemagic. Passed to children as FAN_OUT_COMMIT.
+    CM_PULL_REQUEST,      Set by Codemagic. When a pull request build tests a merge
+    CM_COMMIT             commit (HEAD differs from CM_COMMIT, the source commit),
+                          children are told how to make the same merge.
     CM_BUILD_ID           Set by Codemagic. In a child, the build that watch-parent
                           cancels when the coordinator stops.
     FAN_OUT_FORWARD_VARS  Optional. Comma-separated names of variables to copy
@@ -328,10 +327,40 @@ def load_plan(path):
     return children
 
 
+def git(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def tested_code():
+    """Describe the files this build tests, so children can test the same files.
+
+    For pull requests, Codemagic checks out the target branch and merges the
+    pull request into it on the build machine. CM_COMMIT is then the source
+    commit, and the merge commit exists only on this machine, so children get
+    the two commits to merge instead.
+    """
+    try:
+        head = git("rev-parse", "HEAD")
+        tree = git("rev-parse", "HEAD^{tree}")
+        parents = git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+    except (OSError, subprocess.CalledProcessError):
+        return {"FAN_OUT_COMMIT": os.environ.get("CM_COMMIT", "")}
+    code = {"FAN_OUT_COMMIT": head, "FAN_OUT_TREE": tree}
+    # Codemagic's merge is a fast-forward when the pull request already contains
+    # the target commit. HEAD is then the pull request's own commit, which can
+    # itself be a merge commit, and children can check it out directly.
+    pr_merge = (os.environ.get("CM_PULL_REQUEST") == "true"
+                and head != os.environ.get("CM_COMMIT") and len(parents) == 2)
+    if pr_merge:
+        code["FAN_OUT_MERGE"] = " ".join(parents)
+    return code
+
+
 def start(args):
     app_id = os.environ.get("FAN_OUT_APP_ID") or os.environ["CM_PROJECT_ID"]
     ref = {"tag": os.environ["CM_TAG"]} if os.environ.get("CM_TAG") else {"branch": os.environ["CM_BRANCH"]}
-    commit = os.environ.get("CM_COMMIT", "")
+    code = tested_code()
+    commit = code["FAN_OUT_COMMIT"]
     parent = os.environ.get("CM_BUILD_ID", "local")
     forwarded = {}
     for name in filter(None, os.environ.get("FAN_OUT_FORWARD_VARS", "").split(",")):
@@ -349,11 +378,15 @@ def start(args):
             if index is not None:
                 child["variables"]["SHARD_FILES"] = " ".join(split[str(index)])
     started = []
-    log(f"Starting {len(children)} child build(s) on {ref} at commit {commit or 'unknown'}")
+    log(f"Starting {len(children)} child build(s) on {ref} at commit {commit or 'unknown'} "
+        f"(CM_COMMIT {os.environ.get('CM_COMMIT', 'unset')})")
+    if "FAN_OUT_MERGE" in code:
+        log(f"  Pull request merge: children merge {code['FAN_OUT_MERGE'].split()[1]} "
+            f"into {code['FAN_OUT_MERGE'].split()[0]}")
     try:
         for child in children:
             variables = {**forwarded, **child.get("variables", {}),
-                         "FAN_OUT_COMMIT": commit, "FAN_OUT_PARENT_BUILD_ID": parent}
+                         **code, "FAN_OUT_PARENT_BUILD_ID": parent}
             body = {
                 "workflow_id": child["workflow_id"],
                 **ref,
@@ -432,6 +465,11 @@ def count(suite):
     skipped = sum(1 for c in cases if c.find("skipped") is not None)
     duration = sum(float(c.get("time") or 0) for c in cases)
     return len(cases), failures, errors, skipped, duration
+
+
+def fmt_time(seconds):
+    # Unit tests often take milliseconds, which would round to 0.0s.
+    return f"{seconds:.1f}s" if seconds >= 1 else f"{seconds * 1000:.0f}ms"
 
 
 def merge(sources, output):
@@ -522,10 +560,10 @@ def wait(args):
     log("\nResults by build:")
     for source, (tests, failures, errors, skipped, duration) in per_source.items():
         log(f"  {source:<14} tests={tests:<5} failures={failures:<4} errors={errors:<4} "
-            f"skipped={skipped:<4} time={duration:.1f}s")
+            f"skipped={skipped:<4} time={fmt_time(duration)}")
     tests, failures, errors, skipped, duration = totals
     log(f"  {'TOTAL':<14} tests={tests:<5} failures={failures:<4} errors={errors:<4} "
-        f"skipped={skipped:<4} time={duration:.1f}s")
+        f"skipped={skipped:<4} time={fmt_time(duration)}")
     log(f"Merged report: {args.output}")
 
     if failures or errors:
@@ -648,7 +686,7 @@ A child workflow is an ordinary workflow that follows a few rules:
 - It lists its JUnit files under `artifacts`, so the coordinator can download them. A `test_report` on the same files shows the results in the child build too.
 - It writes its JUnit files even when tests fail, and only then exits with the test command's exit code. Codemagic publishes the artifacts of failed builds, so the coordinator still gets the results.
 - Its first step runs `python3 ci/fan_out.py watch-parent`, and it loads the variable group with the API token, so it stops when its coordinator stops. See [Canceling the children with the coordinator](#canceling-the-children-with-the-coordinator).
-- Its next step checks out the coordinator's commit. See [Pinning child builds to the coordinator's commit](#pinning-child-builds-to-the-coordinators-commit).
+- Its next step makes it test the same code as the coordinator. See [Testing the same code on every machine](#testing-the-same-code-on-every-machine).
 
 This is the child workflow of the Kotlin Multiplatform sample. It runs on Linux for Android, and on a Mac when the coordinator asks for iOS:
 
@@ -800,33 +838,82 @@ Keep these limits in mind:
 - A child you start by hand has no `FAN_OUT_PARENT_BUILD_ID`, so the watcher does nothing.
 - If the API can't be reached, the watcher keeps trying. Keep each child's `max_build_duration` close to how long it normally takes, as a last limit.
 
-## Pinning child builds to the coordinator's commit
+## Testing the same code on every machine
 
-The start request takes a branch or a tag, not a commit. If someone pushes to the branch while the coordinator is running, the children start from the newer commit and test different code than the coordinator.
+The start request takes a branch or a tag, not a commit. Two things can make a child test different code than its coordinator:
 
-The coordinator passes its own commit (`CM_COMMIT`) to every child as `FAN_OUT_COMMIT`. The child workflow's checkout step, which runs right after the watcher, checks that commit out if the branch has moved:
+- **The branch moves.** If someone pushes to the branch while the coordinator is running, the children start from the newer commit.
+- **The build is for a pull request.** Codemagic checks out a commit of the target branch and merges the pull request into it on the build machine. `CM_COMMIT` is the pull request's own commit. If the merge makes a new commit, that commit exists only on the coordinator's machine, and a child started from the source branch would test the pull request without the target branch's changes.
+
+So the coordinator passes every child what it tested:
+
+| Variable | Value |
+|---|---|
+| `FAN_OUT_COMMIT` | The commit the coordinator tested. |
+| `FAN_OUT_MERGE` | Only when Codemagic's pull request merge made a new commit: the target commit and the pull request commit it merged. |
+| `FAN_OUT_TREE` | The tree hash of the coordinator's files, which identifies their exact contents. |
+
+The child workflow's checkout step, which runs right after the watcher, uses them:
 
 {{< highlight bash "style=paraiso-dark">}}
 #!/usr/bin/env bash
+# Make this child build test exactly the files its coordinator tested.
+#
 # Child builds are started by branch name, so a push that lands while the
-# coordinator runs would make them test a newer commit. The coordinator passes
-# its own commit in FAN_OUT_COMMIT; check that commit out if the branch moved.
+# coordinator runs would make them test a newer commit. And for a pull request,
+# Codemagic tests the pull request merged into its target branch: the
+# coordinator's machine makes that merge itself, so the merge commit exists
+# only there. The coordinator passes what it tested:
+#
+#   FAN_OUT_COMMIT  the commit to check out
+#   FAN_OUT_MERGE   for pull requests: "<target commit> <source commit>" to merge
+#   FAN_OUT_TREE    the tree hash of the coordinator's files, checked at the end
 set -euo pipefail
 
-head=$(git rev-parse HEAD)
-if [ -z "${FAN_OUT_COMMIT:-}" ] || [ "$head" = "$FAN_OUT_COMMIT" ]; then
-  echo "Testing $head"
+if [ -z "${FAN_OUT_COMMIT:-}" ]; then
+  echo "Not started by a coordinator. Testing $(git rev-parse HEAD)."
   exit 0
 fi
 
-echo "Branch is at $head, coordinator is at $FAN_OUT_COMMIT. Checking out $FAN_OUT_COMMIT."
-git cat-file -e "$FAN_OUT_COMMIT^{commit}" 2>/dev/null || git fetch --depth=1 origin "$FAN_OUT_COMMIT"
-git checkout --detach --force "$FAN_OUT_COMMIT"
+have_commit() {
+  # Fetch a commit by its hash if the clone doesn't have it, for example in a shallow clone.
+  git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=50 origin "$1"
+}
+
+if [ -n "${FAN_OUT_MERGE:-}" ]; then
+  read -r target source <<<"$FAN_OUT_MERGE"
+  echo "Pull request build: merging $source into $target, as the coordinator did."
+  have_commit "$target"
+  have_commit "$source"
+  if ! git merge-base "$target" "$source" >/dev/null; then
+    # The two commits' common history isn't in the clone yet.
+    git fetch -q --no-tags --unshallow origin "$target" "$source"
+  fi
+  git checkout -q --detach --force "$target"
+  git -c user.name="Codemagic" -c user.email="builder@codemagic.io" merge -q --no-edit "$source"
+elif [ "$(git rev-parse HEAD)" != "$FAN_OUT_COMMIT" ]; then
+  echo "Branch is at $(git rev-parse HEAD), coordinator is at $FAN_OUT_COMMIT. Checking out $FAN_OUT_COMMIT."
+  have_commit "$FAN_OUT_COMMIT"
+  git checkout -q --detach --force "$FAN_OUT_COMMIT"
+fi
+
+tree=$(git rev-parse "HEAD^{tree}")
+if [ -n "${FAN_OUT_TREE:-}" ] && [ "$tree" != "$FAN_OUT_TREE" ]; then
+  echo "The files here (tree $tree) differ from the coordinator's (tree $FAN_OUT_TREE). Stopping." >&2
+  exit 1
+fi
+echo "Testing the same files as the coordinator (tree $tree)."
 {{< /highlight >}}
 
-- If the commit is part of the clone, which it usually is, the script checks it out directly.
-- If it isn't, for example with a shallow clone, the script fetches that one commit from the remote. On GitHub this works for any commit that is part of the repository's history.
-- If the commit can't be found, the step fails with `not our ref`, so the child doesn't silently test other code.
+- If `FAN_OUT_MERGE` is set, it fetches both commits if the clone doesn't have them, checks out the target commit and merges the pull request commit into it, the same way Codemagic built the coordinator's checkout.
+- Otherwise, if the branch has moved, it checks out the coordinator's commit, fetching it first if the clone doesn't have it, for example with a shallow clone. On GitHub this works for any commit that is part of the repository's history.
+- Finally it compares the tree hash with the coordinator's and stops if they differ, so a child never tests other code without telling you. A commit that can't be fetched also stops the build, with `not our ref`.
+
+In every pull request build we ran on Codemagic, the target commit was one the pull request already contained. The merge was a fast-forward, so the coordinator tested the pull request's own commit, including when that commit merged `main` into the pull request branch. The children checked out the same commit and confirmed the same tree hash. Redoing a merge in a child was tested only outside Codemagic, with the same script.
+
+{{<notebox>}}
+**Note:** Pull requests from forks weren't tested. The children are started from the pull request's source branch by name, and a fork's branches aren't part of your repository.
+{{</notebox>}}
 
 {{<notebox>}}
 **Note:** The child build reads `codemagic.yaml` from the branch before this step runs, so if the workflow definition itself changed in the newer commit, the child uses the newer definition with the older code.
