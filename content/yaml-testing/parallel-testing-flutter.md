@@ -14,7 +14,7 @@ keywords:
 
 This page shows how to run the tests of a Flutter [Melos](https://melos.invertase.dev/) workspace faster on Codemagic: first on one machine, then split across several machines with one merged test report. It builds on [Parallel testing on multiple machines](/yaml-testing/parallel-testing/), which explains the coordinator, the REST API calls and failure handling.
 
-Every configuration on this page comes from the [Flutter sample project](https://github.com/todah-zg/fan-out-fan-in-flutter-sample), where it ran on Codemagic.
+Every configuration on this page comes from the [Flutter sample project](https://github.com/codemagic-ci-cd/parallel-testing-flutter-sample), where it ran on Codemagic.
 
 ## Prerequisites
 

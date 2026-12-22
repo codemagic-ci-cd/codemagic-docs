@@ -14,7 +14,7 @@ keywords:
 
 Kotlin/Native tests for iOS need macOS, while Android host tests run on any machine. On one Mac they run one after the other. This page shows how to run them at the same time on two machines, iOS on a Mac and Android on Linux, and publish one merged test report. It builds on [Parallel testing on multiple machines](/yaml-testing/parallel-testing/), which explains the coordinator, the REST API calls and failure handling.
 
-Every configuration on this page comes from the [Kotlin Multiplatform sample project](https://github.com/todah-zg/fan-out-fan-in-kmp-sample), where it ran on Codemagic.
+Every configuration on this page comes from the [Kotlin Multiplatform sample project](https://github.com/codemagic-ci-cd/parallel-testing-kmp-sample), where it ran on Codemagic.
 
 ## Prerequisites
 

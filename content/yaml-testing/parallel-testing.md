@@ -26,7 +26,7 @@ This page explains the shared pattern: how the coordinator works, the API calls 
 - [Sharding Flutter tests across machines](/yaml-testing/parallel-testing-flutter/): tune Melos on one machine, then shard `flutter test` across machines.
 - [Running KMP iOS and Android tests in parallel](/yaml-testing/parallel-testing-kmp/): iOS tests on a Mac and Android tests on Linux in parallel.
 
-Every configuration on these pages comes from two sample projects where it ran on Codemagic: the [Flutter sample](https://github.com/todah-zg/fan-out-fan-in-flutter-sample) and the [Kotlin Multiplatform sample](https://github.com/todah-zg/fan-out-fan-in-kmp-sample).
+Every configuration on these pages comes from two sample projects where it ran on Codemagic: the [Flutter sample](https://github.com/codemagic-ci-cd/parallel-testing-flutter-sample) and the [Kotlin Multiplatform sample](https://github.com/codemagic-ci-cd/parallel-testing-kmp-sample).
 
 ## Do you need more than one machine?
 
