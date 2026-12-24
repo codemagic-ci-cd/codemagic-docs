@@ -17,6 +17,8 @@ Use the Codemagic REST API to start and cancel builds, check their status, and l
 | `POST /api/v3/builds/{build_id}/cancel`        | Cancel a running build.                                       |
 | `GET /api/v3/teams/{team_id}/builds`           | List builds for a team.                                       |
 
+To follow a build's logs live while it runs, see the [Build logs API](/rest-api/build-logs).
+
 Requests are authenticated with the `x-auth-token` header. See the [Authentication](/rest-api/codemagic-rest-api#authentication) section for how to get your API token.
 
 ## Start a new build
