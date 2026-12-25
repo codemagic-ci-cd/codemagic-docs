@@ -36,7 +36,7 @@ To use **App Live** and test your **.ipa** and **.apk** artifacts directly on re
 
 {{< highlight yaml "style=paraiso-dark">}}
   scripts:
-    - name: Submitting app to Browserstack:
+    - name: Submitting app to Browserstack
       script: | 
         curl -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_TOKEN" -X POST "https://api-cloud.browserstack.com/app-live/upload" -F "file=@build/ios/ipa/your_app_release.ipa"
 {{< /highlight >}}
@@ -79,7 +79,7 @@ Your `codemagic.yaml` file will look similar to this:
       script: | 
         APP_URL=$(curl -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_TOKEN" \
           -X POST "https://api-cloud.browserstack.com/app-automate/upload" \
-          -F "file=@android/app/build/outputs/apk/release/app-release.apk" \ 
+          -F "file=@android/app/build/outputs/apk/release/app-release.apk" \
           | jq -r '.app_url') 
     
         TEST_URL=$(curl -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_TOKEN" \

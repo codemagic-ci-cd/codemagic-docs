@@ -192,9 +192,9 @@ apply plugin: 'com.google.firebase.appdistribution'
 
 {{< highlight yaml "style=paraiso-dark">}}
 scripts:
-  -name: Decode Google credentials
-   script: | 
-     echo $FIREBASE_SERVICE_ACCOUNT > $GOOGLE_APPLICATION_CREDENTIALS
+  - name: Decode Google credentials
+    script: | 
+      echo $FIREBASE_SERVICE_ACCOUNT > $GOOGLE_APPLICATION_CREDENTIALS
 {{< /highlight >}}
 
 
@@ -202,11 +202,11 @@ scripts:
 
 {{< highlight yaml "style=paraiso-dark">}}
 scripts:
-  -name: Build the app
-   script: | 
-     echo "flutter.sdk=$HOME/programs/flutter" > "$CM_BUILD_DIR/android/local.properties"
-     flutter packages pub get
-     flutter build apk --release
+  - name: Build the app
+    script: | 
+      echo "flutter.sdk=$HOME/programs/flutter" > "$CM_BUILD_DIR/android/local.properties"
+      flutter packages pub get
+      flutter build apk --release
 {{< /highlight >}}
 
 
@@ -214,7 +214,7 @@ scripts:
 
 {{< highlight yaml "style=paraiso-dark">}}
 scripts:
-  -name: Distribute app to firebase with gradle plugin
-   script: | 
-     cd android && ./gradlew appDistributionUploadRelease
+  - name: Distribute app to firebase with gradle plugin
+    script: | 
+      cd android && ./gradlew appDistributionUploadRelease
 {{< /highlight >}}

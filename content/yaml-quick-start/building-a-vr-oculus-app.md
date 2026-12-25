@@ -130,8 +130,8 @@ To deactivate a Unity license on the build machine, add the following script ste
   publishing:
     scripts:
       - name: Deactivate Unity License
-      script: | 
-        $UNITY_HOME/Contents/MacOS/Unity -batchmode -quit -logFile - -returnlicense -username ${UNITY_EMAIL} -password ${UNITY_PASSWORD}
+        script: | 
+          $UNITY_HOME/Contents/MacOS/Unity -batchmode -quit -logFile - -returnlicense -username ${UNITY_EMAIL} -password ${UNITY_PASSWORD}
 {{< /highlight >}}
 {{< /tab >}}
 
@@ -140,8 +140,8 @@ To deactivate a Unity license on the build machine, add the following script ste
   publishing:
     scripts:
       - name: Deactivate Unity License
-      script: | 
-        $UNITY_HOME/Contents/MacOS/Unity -batchmode -quit -logFile - -returnlicense -username ${UNITY_EMAIL} -password ${UNITY_PASSWORD}
+        script: | 
+          $UNITY_HOME/Contents/MacOS/Unity -batchmode -quit -logFile - -returnlicense -username ${UNITY_EMAIL} -password ${UNITY_PASSWORD}
 {{< /highlight >}}
 {{% /tab %}}
 
@@ -348,8 +348,8 @@ In this step you can also define the build artifacts you are interested in. Thes
           -executeMethod BuildScript.BuildAndroid \
           -nographics \
           -buildTarget Android
-    artifacts:
-      - android/*.apk
+  artifacts:
+    - android/*.apk
 {{< /highlight >}}
 
 
@@ -442,10 +442,10 @@ workflows:
     scripts:
       - name: Activate Unity License
         script: | 
-        $UNITY_BIN -batchmode -quit -logFile \
-          -serial ${UNITY_SERIAL?} \
-          -username ${UNITY_EMAIL?} \
-          -password ${UNITY_PASSWORD?}     
+          $UNITY_BIN -batchmode -quit -logFile \
+            -serial ${UNITY_SERIAL?} \
+            -username ${UNITY_EMAIL?} \
+            -password ${UNITY_PASSWORD?}     
       - name: Set the build number
         script: | 
           export NEW_BUILD_NUMBER=$BUILD_NUMBER

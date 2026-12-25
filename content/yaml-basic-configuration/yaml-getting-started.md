@@ -472,15 +472,15 @@ publishing:
     recipients:
       - name@example.com
   scripts:
-    name: Check for apk
-    script: | 
-      apkPath=$(find build -name "*.apk" | head -1)
-      if [[ -z ${apkPath} ]]
-      then
-        echo "No .apk were found"
-      else
-        echo "Publishing .apk artifacts"
-      fi
+    - name: Check for apk
+      script: | 
+        apkPath=$(find build -name "*.apk" | head -1)
+        if [[ -z ${apkPath} ]]
+        then
+          echo "No .apk were found"
+        else
+          echo "Publishing .apk artifacts"
+        fi
 {{< /highlight >}}
 
 You can also use the publishing scripts to report build status.

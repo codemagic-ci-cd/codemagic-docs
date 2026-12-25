@@ -52,18 +52,20 @@ In order to upload the dSYM files to Firebase Crashlytics, add the following scr
 
 {{< highlight yaml "style=paraiso-dark">}}
 publishing:
-  scripts: 
-      echo "Locating dSYM artifacts..."
-      dsymPath=$(find $CM_BUILD_DIR/build/ios/archive/Runner.xcarchive/dSYMs -name "Runner.app.dSYM" | head -1)
+  scripts:
+    - name: Upload dSYM files to Firebase Crashlytics
+      script: |
+        echo "Locating dSYM artifacts..."
+        dsymPath=$(find $CM_BUILD_DIR/build/ios/archive/Runner.xcarchive/dSYMs -name "Runner.app.dSYM" | head -1)
 
-      if [[ -z "$dsymPath" ]]; then
-        echo "No app dSYM file found, skipping upload."
-      else
-        echo "Uploading dSYM file: $dsymPath"
-        $CM_BUILD_DIR/ios/Pods/FirebaseCrashlytics/upload-symbols \
-          -gsp ios/Runner/GoogleService-Info.plist \
-          -p ios "$dsymPath"
-      fi
+        if [[ -z "$dsymPath" ]]; then
+          echo "No app dSYM file found, skipping upload."
+        else
+          echo "Uploading dSYM file: $dsymPath"
+          $CM_BUILD_DIR/ios/Pods/FirebaseCrashlytics/upload-symbols \
+            -gsp ios/Runner/GoogleService-Info.plist \
+            -p ios "$dsymPath"
+        fi
 
 {{< /highlight >}}
 

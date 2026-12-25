@@ -51,10 +51,10 @@ You can test your **.ipa** and **.apk** directly on real devices by submitting t
 {{< highlight yaml "style=paraiso-dark">}}
 
   scripts:
-    - name: Submitting app to TestMu AI:
+    - name: Submitting app to TestMu AI
       script: | 
-        curl --location --request POST 'https://manual-api.lambdatest.com/app/upload/realDevice' \ 
-          --header "Authorization: Basic $LAMBDATEST_AUTH" --form 'name="lambda1"' \ 
+        curl --location --request POST 'https://manual-api.lambdatest.com/app/upload/realDevice' \
+          --header "Authorization: Basic $LAMBDATEST_AUTH" --form 'name="lambda1"' \
           --form 'appFile=@"app/build/outputs/apk/release/app-release.apk"'
 {{< /highlight >}}
 

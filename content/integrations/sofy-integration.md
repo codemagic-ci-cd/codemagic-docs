@@ -39,9 +39,9 @@ The following examples show how to use **cURL** commands in your `codemagic.yaml
   scripts:
     - name: Publish APK / AAB / IPA to Sofy
       script: | 
-        curl --location "https://public.sofy.ai/parser-microservice/build-upload" \ 
-          --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY" \ 
-          --form "applicationFile=@/build/app/outputs/flutter-apk/app-release.apk" \ 
+        curl --location "https://public.sofy.ai/parser-microservice/build-upload" \
+          --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY" \
+          --form "applicationFile=@/build/app/outputs/flutter-apk/app-release.apk"
 {{< /highlight >}}
 
 #### Uploading apps with Certificate Name (if any) for iOS builds
@@ -50,9 +50,9 @@ The following examples show how to use **cURL** commands in your `codemagic.yaml
  scripts: 
     - name: Publishing IPA with a Certificate name
       script: |  
-        curl --location "https://public.sofy.ai/parser-microservice/build-upload" \ 
-          --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY" \ 
-          --form "applicationFile=@build/ios/ipa/native_ios_app.ipa" \ 
+        curl --location "https://public.sofy.ai/parser-microservice/build-upload" \
+          --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY" \
+          --form "applicationFile=@build/ios/ipa/native_ios_app.ipa" \
           --form 'CertificateName=""' 
 {{< /highlight >}}
 
@@ -62,9 +62,9 @@ The following examples show how to use **cURL** commands in your `codemagic.yaml
  scripts: 
     - name: Publishing APK with Application Guid 
       script: |        
-        curl --location "https://public.sofy.ai/parser-microservice/build-upload" \ 
-          --header "x-sofy-auth-key: SOFY_SUBSCRIPTION_KEY" \ 
-          --form "applicationFile=@/build/app/outputs/flutter-apk/app-release.apk" \ 
+        curl --location "https://public.sofy.ai/parser-microservice/build-upload" \
+          --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY" \
+          --form "applicationFile=@/build/app/outputs/flutter-apk/app-release.apk" \
           --form 'ApplicationGUID=""'
 {{< /highlight >}}
 
@@ -77,7 +77,7 @@ The following examples show how to use **cURL** commands in your `codemagic.yaml
     - name: Schedule an automation test with Sofy
       script: | 
           curl --location --request POST "https://public.sofy.ai/scheduler-microservice/scheduled-runs/:scheduledRunGuid/execute" \
-            --header "x-sofy-auth-key: SOFY_SUBSCRIPTION_KEY" 
+            --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY" 
 {{< /highlight >}}
 
 #### Scheduling automation tests on a particular build using application hash
@@ -87,7 +87,7 @@ The following examples show how to use **cURL** commands in your `codemagic.yaml
       - name: Schedule an automation test (on a specific build) with Sofy 
         script: | 
           curl --location --request POST "https://public.sofy.ai/scheduler-microservice/scheduled-runs/:scheduledRunGuid/execute?appHash=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" \
-            --header "x-sofy-auth-key: SOFY_SUBSCRIPTION_KEY"
+            --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY"
 {{< /highlight >}}
 
 {{<notebox>}}
@@ -101,7 +101,7 @@ Note: **:scheduledRunGuid** will be replaced by the **SOFY_SCHEDULE_GUID** varia
       - name: Fetch test run group IDs with Sofy 
         script: | 
           curl --location "https://public.sofy.ai/scheduler-microservice/scheduled-runs/$SOFY_SCHEDULE_GUID/test-run-groups" \
-            --header "x-sofy-auth-key: SOFY_SUBSCRIPTION_KEY" 
+            --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY" 
 {{< /highlight >}}
 
 #### Checking the status of scheduled tests
@@ -111,7 +111,7 @@ Note: **:scheduledRunGuid** will be replaced by the **SOFY_SCHEDULE_GUID** varia
       - name: Checking the status of scheduled tests 
         script: |  
           curl --location "https://public.sofy.ai/scheduler-microservice/scheduled-runs/$SOFY_SCHEDULE_GUID/status/:testRunGroupId" \
-            --header "x-sofy-auth-key: SOFY_SUBSCRIPTION_KEY"
+            --header "x-sofy-auth-key: $SOFY_SUBSCRIPTION_KEY"
 {{< /highlight >}}
 
 {{<notebox>}}

@@ -256,26 +256,26 @@ To package your application into an `.pkg` Installer package and sign it with th
   scripts:
     - name: Package application
       script: | 
-      set -x
+        set -x
     
-      # Command to find the path to your generated app, may be different
-      APP_NAME=$(find $(pwd) -name "*.app")  
-      cd $(dirname "$APP_NAME")
+        # Command to find the path to your generated app, may be different
+        APP_NAME=$(find $(pwd) -name "*.app")  
+        cd $(dirname "$APP_NAME")
     
-      PACKAGE_NAME=$(basename "$APP_NAME" .app).pkg
-      xcrun productbuild --component "$APP_NAME" /Applications/ unsigned.pkg  # Create an unsigned package
+        PACKAGE_NAME=$(basename "$APP_NAME" .app).pkg
+        xcrun productbuild --component "$APP_NAME" /Applications/ unsigned.pkg  # Create an unsigned package
 
-      # Find the installer certificate common name in keychain
-      INSTALLER_CERT_NAME=$(keychain list-certificates \
-        | jq '.[]
-        | select(.common_name
-        | contains("Mac Developer Installer"))
-        | .common_name' \
-        | xargs)
+        # Find the installer certificate common name in keychain
+        INSTALLER_CERT_NAME=$(keychain list-certificates \
+          | jq '.[]
+          | select(.common_name
+          | contains("Mac Developer Installer"))
+          | .common_name' \
+          | xargs)
       
-      xcrun productsign --sign "$INSTALLER_CERT_NAME" unsigned.pkg "$PACKAGE_NAME" # Sign the package
+        xcrun productsign --sign "$INSTALLER_CERT_NAME" unsigned.pkg "$PACKAGE_NAME" # Sign the package
     
-      rm -f unsigned.pkg                                                       # Optionally remove the not needed unsigned package
+        rm -f unsigned.pkg                                                       # Optionally remove the not needed unsigned package
 {{< /highlight >}}
 
 {{<notebox>}}

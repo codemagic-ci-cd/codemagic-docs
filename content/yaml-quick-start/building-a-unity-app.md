@@ -155,8 +155,8 @@ To deactivate a Unity license on the build machine, add the following script ste
   publishing:
     scripts:
       - name: Deactivate Unity License
-      script: | 
-        $UNITY_HOME/Contents/MacOS/Unity -batchmode -quit -logFile - -returnlicense -username ${UNITY_EMAIL} -password ${UNITY_PASSWORD}
+        script: | 
+          $UNITY_HOME/Contents/MacOS/Unity -batchmode -quit -logFile - -returnlicense -username ${UNITY_EMAIL} -password ${UNITY_PASSWORD}
 {{< /highlight >}}
 {{< /tab >}}
 
@@ -523,8 +523,8 @@ In this step you can also define the build artifacts you are interested in. Thes
           -projectPath . \
           -executeMethod BuildScript.BuildAndroid \
           -nographics
-    artifacts:
-      - android/*.aab
+  artifacts:
+    - android/*.aab
 {{< /highlight >}}
 {{< /tab >}}
 
@@ -556,9 +556,9 @@ In this step you can also define the build artifacts you are interested in. Thes
     - name: Build the project
       script: | 
         xcode-project build-ipa --project "$UNITY_IOS_DIR/$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
-    artifacts:
-      - build/ios/ipa/*.ipa
-      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+  artifacts:
+    - build/ios/ipa/*.ipa
+    - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
 {{< /highlight >}}
 
 {{<notebox>}}
@@ -642,9 +642,9 @@ In this step you can also define the build artifacts you are interested in. Thes
         #
         # Optionally remove the not needed unsigned package
         rm -f unsigned.pkg
-    artifacts:
-      - $UNITY_MAC_DIR/*.app
-      - $UNITY_MAC_DIR/*.pkg
+  artifacts:
+    - $UNITY_MAC_DIR/*.app
+    - $UNITY_MAC_DIR/*.pkg
 {{< /highlight >}}
 {{< /tab >}}
 
@@ -666,8 +666,8 @@ In this step you can also define the build artifacts you are interested in. Thes
       script: | 
         cd windows
         7z a -r release.zip ./*
-    artifacts:
-      - windows/*.zip
+  artifacts:
+    - windows/*.zip
 {{< /highlight >}}
 
 {{< /tab >}}

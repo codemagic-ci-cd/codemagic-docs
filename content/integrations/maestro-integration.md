@@ -57,7 +57,7 @@ Add the following script to your `publishing` section:
 publishing:
     scripts:
     - name: Run tests on Maestro cloud
-        script: | 
+      script: | 
         export PATH="$PATH":"$HOME/.maestro/bin"
         apkPath="/build/app/outputs/apk/release/app-release.apk"
         maestro cloud \
@@ -78,7 +78,7 @@ Here's the script on how you can build it.
 {{< highlight yaml "style=paraiso-dark">}}
   scripts:
     - name: Build unsigned .app
-    script: | 
+      script: | 
         xcodebuild \
         -workspace "ios/$XCODE_WORKSPACE" \
         -scheme "$XCODE_SCHEME" \
@@ -86,7 +86,7 @@ Here's the script on how you can build it.
         -sdk iphonesimulator \
         -derivedDataPath ios/output
     - name: Run tests on Maestro cloud
-        script: | 
+      script: | 
         export PATH="$PATH":"$HOME/.maestro/bin"
         iosAppPath="$ios/output/..."
         maestro cloud \

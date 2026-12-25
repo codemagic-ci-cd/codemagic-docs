@@ -63,7 +63,7 @@ firebase login:ci
 {{< highlight yaml "style=paraiso-dark">}}
 environment:
   groups:
-    -firebase_credentials
+    - firebase_credentials
 
 scripts:
   - name: Publish to Firebase Hosting

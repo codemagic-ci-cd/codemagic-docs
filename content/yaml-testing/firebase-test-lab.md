@@ -46,32 +46,32 @@ In your `codemagic.yaml` file, import the above environment variable group and a
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
   android-workflow:
-  environment:
-    groups:
-      - firebase_credentials
-  scripts:
-    # ...
-    - name: Create debug and test APK
-      script: | 
-        set -ex
-        cd android
-        ./gradlew app:assembleAndroidTest
-        ./gradlew app:assembleDebug -Ptarget="$CM_BUILD_DIR/integration_test/app_test.dart"
-    - name: Run Firebase Test Lab tests
-      script: | 
-        set -ex
-        echo $GCLOUD_KEY_FILE > ./gcloud_key_file.json
-        gcloud auth activate-service-account --key-file=gcloud_key_file.json
-        gcloud --quiet config set project $FIREBASE_PROJECT
-        gcloud firebase test android run \
-          --type instrumentation \
-          --app your-app.apk \
-          --test your-app-test.apk \
-          --device model=TestDevice1,version=AndroidVersion1  \
-          --device model=TestDevice2,version=AndroidVersion2  \
-          --environment-variables coverage=true,coverageFile="/sdcard/coverage.ec" \
-          --directories-to-pull /sdcard
-          --timeout 3m
+    environment:
+      groups:
+        - firebase_credentials
+    scripts:
+      # ...
+      - name: Create debug and test APK
+        script: | 
+          set -ex
+          cd android
+          ./gradlew app:assembleAndroidTest
+          ./gradlew app:assembleDebug -Ptarget="$CM_BUILD_DIR/integration_test/app_test.dart"
+      - name: Run Firebase Test Lab tests
+        script: | 
+          set -ex
+          echo $GCLOUD_KEY_FILE > ./gcloud_key_file.json
+          gcloud auth activate-service-account --key-file=gcloud_key_file.json
+          gcloud --quiet config set project $FIREBASE_PROJECT
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app your-app.apk \
+            --test your-app-test.apk \
+            --device model=TestDevice1,version=AndroidVersion1  \
+            --device model=TestDevice2,version=AndroidVersion2  \
+            --environment-variables coverage=true,coverageFile="/sdcard/coverage.ec" \
+            --directories-to-pull /sdcard \
+            --timeout 3m
 
 {{< /highlight >}}
 {{< /tab >}}
@@ -86,21 +86,21 @@ Use the generated `MyTests.zip` to start testing:
 {{< highlight yaml "style=paraiso-dark">}}
 workflows:
   ios-workflow:
-  environment:
-    groups:
-      - firebase_credentials
-  scripts:
-    # ...
-    - name: Run Firebase Test Lab tests
-      script: | 
-        set -ex
-        echo $GCLOUD_KEY_FILE > ./gcloud_key_file.json
-        gcloud auth activate-service-account --key-file=gcloud_key_file.json
-        gcloud --quiet config set project $FIREBASE_PROJECT
-        gcloud firebase test ios run --test PATH/TO/MyTests.zip \
-          --device model=MODEL_ID_1,version=VERSION_ID_1,locale=LOCALE_1,orientation=ORIENTATION_1 \
-          --device model=MODEL_ID_2,version=VERSION_ID_2,locale=LOCALE_2,orientation=ORIENTATION_2
-          --timeout 3m
+    environment:
+      groups:
+        - firebase_credentials
+    scripts:
+      # ...
+      - name: Run Firebase Test Lab tests
+        script: | 
+          set -ex
+          echo $GCLOUD_KEY_FILE > ./gcloud_key_file.json
+          gcloud auth activate-service-account --key-file=gcloud_key_file.json
+          gcloud --quiet config set project $FIREBASE_PROJECT
+          gcloud firebase test ios run --test PATH/TO/MyTests.zip \
+            --device model=MODEL_ID_1,version=VERSION_ID_1,locale=LOCALE_1,orientation=ORIENTATION_1 \
+            --device model=MODEL_ID_2,version=VERSION_ID_2,locale=LOCALE_2,orientation=ORIENTATION_2 \
+            --timeout 3m
 {{< /highlight >}}
 {{</markdown>}}
 {{< /tab >}}

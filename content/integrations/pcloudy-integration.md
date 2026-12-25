@@ -60,7 +60,7 @@ To also upload test suites for Android apps, add the `./gradlew assembleAndroidT
           -F "filter=all" https://device.pcloudy.com/api/upload_file
 
         # Tests
-        curl -X POST -F "file=@android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk" \ 
+        curl -X POST -F "file=@android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk" \
           -F "source_type=raw" \
           -F "token=$APP_TOKEN" \
           -F "filter=all" https://device.pcloudy.com/api/upload_file
