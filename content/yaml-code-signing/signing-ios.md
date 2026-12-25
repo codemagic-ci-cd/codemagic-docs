@@ -152,8 +152,9 @@ To distribute signed iOS applications solely to internal testers without the nee
   scripts:  
     # ... your dependencies installation  
     - name: Set up code signing settings on Xcode project  
-      script: xcode-project use-profiles   
-                --custom-export-options='{"testFlightInternalTestingOnly": true}'  
+      script: |
+        xcode-project use-profiles \
+          --custom-export-options='{"testFlightInternalTestingOnly": true}'
     # ... your build commands  
 {{< /highlight >}}  
 {{<notebox>}}  

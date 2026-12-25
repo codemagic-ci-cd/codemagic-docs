@@ -175,7 +175,7 @@ Finally, use the following script in your `codemagic.yaml` to publish your app t
 {{< highlight yaml "style=paraiso-dark">}}
 scripts:
     - name: Upload Build to Steam
-    script: | 
+      script: | 
         ~/Steam/steamcmd.sh +login $STEAM_USERNAME $STEAM_PASSWORD +run_app_build ~/clone/steam/app_build.vdf +quit
 {{< /highlight >}}
 

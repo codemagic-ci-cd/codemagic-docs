@@ -55,7 +55,7 @@ In this step you can also define the build artifacts you are interested in. Thes
       XCODE_SCHEME: "YOUR_SCHEME"
   scripts:
     - name: Cocoapods installation
-        script: | 
+      script: | 
           cd $CM_BUILD_DIR/iosApp
           pod install
     - name: Set up code signing settings on Xcode project
@@ -67,8 +67,8 @@ In this step you can also define the build artifacts you are interested in. Thes
           xcode-project build-ipa \
             --workspace "$XCODE_WORKSPACE" \
             --scheme "$XCODE_SCHEME"
-    artifacts:
-      - iosApp/build/ios/ipa/*.ipa
+  artifacts:
+    - iosApp/build/ios/ipa/*.ipa
 {{< /highlight >}}
 {{< /tab >}}
 {{< /tabpane >}}

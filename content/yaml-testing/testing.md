@@ -297,7 +297,7 @@ To execute the tests, use the following scripts in your `codemagic.yaml` file:
           --workspace MyAwesomeApp.xcworkspace \
           --scheme MyAwesomeApp \
           --device "iPhone 16"
-    test_report: build/ios/test/*.xml
+      test_report: build/ios/test/*.xml
 {{< /highlight >}}
 
 
@@ -353,7 +353,7 @@ For UI tests (also known as instrumented tests):
         set -e
         ./gradlew connectedAndroidTest
         adb logcat -d > emulator.log
-    test_report: app/build/outputs/androidTest-results/connected/*.xml
+      test_report: app/build/outputs/androidTest-results/connected/*.xml
 {{< /highlight >}}
 
 

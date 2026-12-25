@@ -222,7 +222,7 @@ scripts:
       npx expo prebuild
   - name: Set up app/build.gradle
     script: |
-   mv ./support-files/build.gradle android/app
+      mv ./support-files/build.gradle android/app
 {{< /highlight >}}
 {{</markdown>}}
 {{< /tab >}}
@@ -244,7 +244,7 @@ scripts:
       $PLIST_BUDDY -c "Add :ITSAppUsesNonExemptEncryption bool false" $PLIST
   - name: Install CocoaPods dependencies
     script: |
-    cd ios && pod install
+      cd ios && pod install
 {{< /highlight >}}
 {{</markdown>}}
 {{< /tab >}}

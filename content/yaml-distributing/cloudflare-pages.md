@@ -62,9 +62,9 @@ Add the following script to your `publishing` section:
 publishing:
     scripts:
     - name: Install wrangler
-        script: npm install -g wrangler    
+      script: npm install -g wrangler
     - name: Deploy to Cloudflare Pages
-        script: | 
+      script: | 
         wrangler pages publish <path/to/your/build/folder/> --project-name <your-project-name> --branch <branch-name>
 {{< /highlight >}}
 

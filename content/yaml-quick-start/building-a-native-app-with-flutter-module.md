@@ -77,10 +77,10 @@ Using a prebuilt module means that you don't need to build it every time the hos
       script: | 
         echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/my_host_app/local.properties"
     - name: Precompile the Flutter module
-    script: | 
-      cd my_flutter_module
-      flutter pub get
-      flutter build aar
+      script: | 
+        cd my_flutter_module
+        flutter pub get
+        flutter build aar
     - name: Build host application
       script: | 
         cd my_host_app

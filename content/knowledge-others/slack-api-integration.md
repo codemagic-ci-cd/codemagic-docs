@@ -86,7 +86,7 @@ Navigate to Slack Block Kit builder [here](https://app.slack.com/block-kit-build
             "type": "mrkdwn",
             "text": "*Android Artifact Link* <'"$ARTIFACT_URL"'|Download>"
           }
-        },
+        }
       ]
     }
   ]
@@ -138,9 +138,9 @@ publishing:
                     "type": "mrkdwn",
                     "text": "*Android Artifact Link* <'"$ARTIFACT_URL"'|Download>"
                   }
-                },
+                }
               ]
             }
-        ]
-      }'
+          ]
+        }'
 {{< /highlight >}}

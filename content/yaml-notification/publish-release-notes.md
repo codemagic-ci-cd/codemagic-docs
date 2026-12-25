@@ -103,14 +103,14 @@ You can use the **git log** command to generate release notes with commit messag
 
 {{< highlight yaml "style=paraiso-dark">}}
   scripts:
-    name: Generating release notes with git commits
-    script: | 
-        git fetch --all --tags
+    - name: Generating release notes with git commits
+      script: | 
+          git fetch --all --tags
 
-        prev_tag=$(git for-each-ref --sort=-creatordate  --format '%(objectname)' refs/tags | sed -n 2p )
-        notes=$(git log --pretty=format:"\n- %s" "$prev_tag"..HEAD)
+          prev_tag=$(git for-each-ref --sort=-creatordate  --format '%(objectname)' refs/tags | sed -n 2p )
+          notes=$(git log --pretty=format:"\n- %s" "$prev_tag"..HEAD)
 
-        echo "$notes" | tee release_notes.txt
+          echo "$notes" | tee release_notes.txt
 {{< /highlight >}}
 
 If you use this script locally, it will generate release notes with all the commits between tags e.g v1.0.0 and v2.0.0

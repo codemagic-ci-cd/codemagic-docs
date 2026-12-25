@@ -13,10 +13,10 @@ Codemagic exports several built-in environment variables during the build that y
 {{< highlight yaml "style=paraiso-dark">}}
   scripts:
     - name: Set up app/build.gradle
-    script: | 
-      #!/bin/sh
-      set -ex
-      printenv
+      script: | 
+        #!/bin/sh
+        set -ex
+        printenv
 {{< /highlight >}}
 
 

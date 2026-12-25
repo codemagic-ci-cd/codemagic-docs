@@ -70,7 +70,7 @@ curl --request POST \
   --url https://codemagic.io/api/v3/variable-groups/{variable_group_id}/variables \
   --header 'Accept: application/json' \
   --header 'Content-Type: application/json' \
-  --header 'x-auth-token: $CODEMAGIC_AUTH_TOKEN' \
+  --header "x-auth-token: $CODEMAGIC_AUTH_TOKEN" \
   --data '{
   "secure": true,
   "variables": [
@@ -476,7 +476,7 @@ workflows:
                                 "CLIENT_ID": "'${CLIENT}'"
                             },
                             "groups": [
-                                "WL_${CLIENT}"
+                                "WL_'${CLIENT}'"
                             ]                      
                         }
                     }' \

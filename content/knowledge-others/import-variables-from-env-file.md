@@ -75,22 +75,22 @@ The following script first loads the **settings.env** file so you can read its v
   - name: Set value from settings.env
     script: | 
 
-    source settings.env
+      source settings.env
 
-    echo "APP_STORE_CONNECT_KEY_IDENTIFIER=$APP_STORE_CONNECT_KEY_IDENTIFIER" >> $CM_ENV
-    echo "APP_STORE_CONNECT_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID" >> $CM_ENV
+      echo "APP_STORE_CONNECT_KEY_IDENTIFIER=$APP_STORE_CONNECT_KEY_IDENTIFIER" >> $CM_ENV
+      echo "APP_STORE_CONNECT_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID" >> $CM_ENV
 
-    echo "APP_STORE_CONNECT_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
-    echo "$APP_STORE_CONNECT_PRIVATE_KEY" >> $CM_ENV
-    echo "DELIMITER" >> $CM_ENV
+      echo "APP_STORE_CONNECT_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
+      echo "$APP_STORE_CONNECT_PRIVATE_KEY" >> $CM_ENV
+      echo "DELIMITER" >> $CM_ENV
 
-    echo "CERTIFICATE_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
-    echo "$CERTIFICATE_PRIVATE_KEY" >> $CM_ENV
-    echo "DELIMITER" >> $CM_ENV
+      echo "CERTIFICATE_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
+      echo "$CERTIFICATE_PRIVATE_KEY" >> $CM_ENV
+      echo "DELIMITER" >> $CM_ENV
 
-    echo "GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS<<DELIMITER" >> $CM_ENV
-    echo "$GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS" >> $CM_ENV
-    echo "DELIMITER" >> $CM_ENV
+      echo "GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS<<DELIMITER" >> $CM_ENV
+      echo "$GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS" >> $CM_ENV
+      echo "DELIMITER" >> $CM_ENV
 {{< /highlight >}}
 
 ## A basic sample of using a settings.env file
@@ -99,50 +99,50 @@ The following script first loads the **settings.env** file so you can read its v
 workflow-name:
   name: Workflow name
   instance_type: mac_mini_m2
-    max_build_duration: 120
-    environment:
-      groups:
-        - group_name
-      vars:
-        ...
-        APP_STORE_CONNECT_PRIVATE_KEY: $APP_STORE_CONNECT_PRIVATE_KEY
-        APP_STORE_CONNECT_KEY_IDENTIFIER: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        APP_STORE_CONNECT_ISSUER_ID: $APP_STORE_CONNECT_ISSUER_ID
-        CERTIFICATE_PRIVATE_KEY: $CERTIFICATE_PRIVATE_KEY
-        GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS_HOLDER: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
-        ...
+  max_build_duration: 120
+  environment:
+    groups:
+      - group_name
+    vars:
+      ...
+      APP_STORE_CONNECT_PRIVATE_KEY: $APP_STORE_CONNECT_PRIVATE_KEY
+      APP_STORE_CONNECT_KEY_IDENTIFIER: $APP_STORE_CONNECT_KEY_IDENTIFIER
+      APP_STORE_CONNECT_ISSUER_ID: $APP_STORE_CONNECT_ISSUER_ID
+      CERTIFICATE_PRIVATE_KEY: $CERTIFICATE_PRIVATE_KEY
+      GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS_HOLDER: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
+      ...
 
 
-      scripts:
-        - name: Set value from settings.env
-          script: | 
+  scripts:
+    - name: Set value from settings.env
+      script: | 
 
-            source settings.env
+        source settings.env
 
-            echo "APP_STORE_CONNECT_KEY_IDENTIFIER=$APP_STORE_CONNECT_KEY_IDENTIFIER" >> $CM_ENV
-            echo "APP_STORE_CONNECT_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID" >> $CM_ENV
+        echo "APP_STORE_CONNECT_KEY_IDENTIFIER=$APP_STORE_CONNECT_KEY_IDENTIFIER" >> $CM_ENV
+        echo "APP_STORE_CONNECT_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID" >> $CM_ENV
 
-            echo "APP_STORE_CONNECT_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
-            echo "$APP_STORE_CONNECT_PRIVATE_KEY" >> $CM_ENV
-            echo "DELIMITER" >> $CM_ENV
+        echo "APP_STORE_CONNECT_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
+        echo "$APP_STORE_CONNECT_PRIVATE_KEY" >> $CM_ENV
+        echo "DELIMITER" >> $CM_ENV
 
-            echo "CERTIFICATE_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
-            echo "$CERTIFICATE_PRIVATE_KEY" >> $CM_ENV
-            echo "DELIMITER" >> $CM_ENV
+        echo "CERTIFICATE_PRIVATE_KEY<<DELIMITER" >> $CM_ENV
+        echo "$CERTIFICATE_PRIVATE_KEY" >> $CM_ENV
+        echo "DELIMITER" >> $CM_ENV
 
-            echo "GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS<<DELIMITER" >> $CM_ENV
-            echo "$GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS" >> $CM_ENV
-            echo "DELIMITER" >> $CM_ENV
-         ...
-         publishing:
-           app_store_connect:              
-             api_key: $APP_STORE_CONNECT_PRIVATE_KEY      
-             key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER     
-             issuer_id: $APP_STORE_CONNECT_ISSUER_ID
-           google_play:
-             credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS_HOLDER
-             track: $GOOGLE_PLAY_TRACK
-             in_app_update_priority: 0
+        echo "GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS<<DELIMITER" >> $CM_ENV
+        echo "$GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS" >> $CM_ENV
+        echo "DELIMITER" >> $CM_ENV
+  ...
+  publishing:
+    app_store_connect:              
+      api_key: $APP_STORE_CONNECT_PRIVATE_KEY      
+      key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER     
+      issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+    google_play:
+      credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS_HOLDER
+      track: $GOOGLE_PLAY_TRACK
+      in_app_update_priority: 0
 {{< /highlight >}}
 
 ## Troubleshooting writing variables to CM_ENV

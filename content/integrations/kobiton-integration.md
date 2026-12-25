@@ -108,30 +108,30 @@ To perform these steps, add the required scripts to your `codemagic.yaml` file:
   scripts:
     - name: Set the app URL and PATH
       script: | 
-        CURL_RESULT=$(curl -X POST https://api.kobiton.com/v1/apps/uploadUrl \ 
-          -H 'Authorization: Basic $KOBITON_CREDENTIALS' \ 
-          -H 'Content-Type: application/json' \ 
+        CURL_RESULT=$(curl -X POST https://api.kobiton.com/v1/apps/uploadUrl \
+          -H "Authorization: Basic $KOBITON_CREDENTIALS" \
+          -H 'Content-Type: application/json' \
           -d '{"filename": "your_desired_binary_name.ipa"}' | jq -r)
 
         APP_URL=$(jq -r '.url' <<<"$CURL_RESULT")
         APP_PATH=$(jq -r '.appPath' <<<"$CURL_RESULT") 
     - name: Upload artifacts to AWS
       script: | 
-        curl -X PUT “$APP_URL” \
+        curl -X PUT "$APP_URL" \
           -H 'content-type: application/octet-stream' \
           -H 'x-amz-tagging: unsaved=true' \
           -T "build/ios/ipa/kobition_integration.ipa"
     - name: Upload to Kobiton
       script: | 
         curl -X POST https://api.kobiton.com/v1/apps \
-          -H 'Authorization:  Basic $KOBITON_CREDENTIALS' \
+          -H "Authorization: Basic $KOBITON_CREDENTIALS" \
           -H 'Content-Type: application/json' \
           -H 'Accept: application/json' \
-          -d '{"appPath": “’”$APP_PATH”’”}’
+          -d '{"appPath": "'"$APP_PATH"'"}'
     - name: Get URL for logs
       script: | 
         curl -X POST https://api.kobiton.com/v1/revisitPlans/create \
-          -H 'Authorization: Basic $KOBITON_CREDENTIALS' \
+          -H "Authorization: Basic $KOBITON_CREDENTIALS" \
           -H 'Content-Type: application/json' \
           -H 'Accept: application/json'
         # Response should be formatted as:

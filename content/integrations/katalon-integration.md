@@ -40,7 +40,7 @@ In order to create a project and retrieve the API key that is used when uploadin
             "projectId": "$KATALON_PROJECT_ID", 
             "reportFolder": "testops-report"    
           }
-EOF
+        EOF
 {{< /highlight >}}
 
 
