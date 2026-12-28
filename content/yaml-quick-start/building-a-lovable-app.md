@@ -4,7 +4,7 @@ description: Turn a web app made in Lovable into real Android and iOS apps with 
 weight: 16
 ---
 
-Lovable builds web apps. This guide shows you how to turn a Lovable project into a native Android app and a native iOS app with Codemagic, and how to keep building new versions as you change your app in Lovable.
+This guide shows you how to turn a web app made in Lovable into a native Android app and a native iOS app with Codemagic, and how to keep building new versions as you change your app in Lovable.
 
 You don't need to install any developer tools, open a terminal or learn Git. You add one file to your project by sending Lovable a message, click a button in Codemagic and download the result.
 
@@ -21,6 +21,17 @@ The guide uses a small example app called **Water Tracker**: one screen that cou
 **Note:** The steps also work for single-page web apps made with other app builders, as long as the project is in a GitHub repository and builds with `npm run build`. Only one step in the build file is specific to Lovable, and it switches itself off for other apps.
 {{</notebox>}}
 
+
+## If your project has a Lovable mobile app
+
+Lovable can also [create a mobile app](https://docs.lovable.dev/features/mobile-apps) for you. It has its
+own screens, built for phones, and lives in the same project as your website. This guide takes a different
+route: your web app **is** the mobile app. You design your screens once, and each new build packages the
+latest version.
+
+- Follow this guide if you like your web app as it is and want the same screens on the web and on phones.
+- If Lovable has already created a mobile app in your project (your repository has an `expo` folder), go to
+  [Build a Lovable mobile app](#build-a-lovable-mobile-app).
 
 ## What you need
 
@@ -375,7 +386,7 @@ You don't need to understand the file to use it, but here is what it does on the
 3. **Lovable apps only:** switches the build to single-page mode. Lovable apps are built with a framework called TanStack Start, which normally needs a web server. A phone app has no server, so the build turns on TanStack Start's single-page mode (`spa: { enabled: true }` in `vite.config.ts`). This change happens on the build machine only. Your project in Lovable stays as it is.
 4. Builds the web app into a folder called `www`.
 5. Installs **Capacitor**, an open-source tool that puts a web app inside a native Android or iOS app, and creates its settings file from your `APP_NAME` and `APP_ID`.
-6. Creates the Android or iOS project. Lovable projects don't contain one, so the build creates a fresh one every time.
+6. Creates the Android or iOS project. A Lovable web app doesn't contain one, so the build creates a fresh one every time.
 7. For iOS, adds settings that every iOS app needs and Lovable doesn't create: the messages iOS shows when the app asks for the camera or photos, the answer to Apple's encryption question, and a privacy file.
 8. Builds the app and saves it so you can download it.
 
@@ -505,7 +516,10 @@ This is not an error. If your repository already has a `capacitor.config.ts` or 
 
 ## What comes next
 
-The builds in this guide are your first step. To put your app on real devices and in the stores, continue with these pages. They work the same way for any Capacitor app, including one made with Lovable:
+The builds in this guide are unsigned, so they are for trying out your app. The logical next step is to
+release it, and Codemagic can do that too: it signs your app and publishes it to TestFlight, the App Store
+and Google Play from the same `codemagic.yaml` file. These pages show how. They work the same way for any
+Capacitor app, including one made with Lovable:
 
 - **Sign your apps.** Android apps for Google Play must be signed with your own key. iOS apps for iPhones need an [Apple Developer Program](https://developer.apple.com/programs/) membership. See [Signing Android apps](../yaml-code-signing/signing-android/) and [Signing iOS apps](../yaml-code-signing/signing-ios/).
 - **Test with real users.** Publish to [TestFlight](../yaml-publishing/app-store-connect/) for iPhones and to [Google Play internal testing](../yaml-publishing/google-play/) for Android phones. You need a Google Play developer account for the latter.
@@ -521,12 +535,236 @@ Before you submit to the App Store, check two settings the build file makes for 
 Apple also rejects apps that are little more than a website in a wrapper (App Review Guideline 4.2), so make sure your app works well as an app.
 
 
+## Build a Lovable mobile app
+
+This section is for projects where Lovable has created a mobile app. That app is a standard
+[Expo](https://docs.expo.dev/) and React Native project in the `expo` folder, so Codemagic can build, sign
+and publish it. Lovable can publish it too. Building it with Codemagic gives you control over the build
+steps, code signing, and when builds run.
+
+You need the project on GitHub and added to Codemagic, as in [Step 3](#step-3-connect-your-lovable-project-to-github)
+and [Step 5](#step-5-build-your-app-in-codemagic). Choose **React Native** as the project type.
+
+### Try an unsigned build first
+
+Create `codemagic.yaml` in the main folder of your repository on GitHub with the content below. If you
+already have the file from the steps above, add the two workflows under its `workflows:` key.
+
+Install the dependencies with [Bun](https://bun.sh), as below. Lovable ships a Bun lockfile, and
+`npm install` can stop with an `ERESOLVE` dependency conflict.
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  # --- ANDROID: an APK you can install for testing ---
+  lovable-mobile-android-test:
+    name: Lovable mobile - Android test
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 24
+      java: 17
+    scripts:
+      - name: Install dependencies with Lovable's lockfile
+        script: |
+          npm install -g bun
+          cd expo && bun install --frozen-lockfile
+      - name: Generate the Android project
+        # The repository has no android folder; create it on each build.
+        script: cd expo && npx expo prebuild --platform android --no-install
+      - name: Build the APK
+        # A release build contains the app code, so it runs on its own.
+        script: |
+          cd expo/android
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          ./gradlew assembleRelease
+    artifacts:
+      - expo/android/app/build/outputs/apk/release/*.apk
+
+  # --- iOS: an app for the iOS Simulator ---
+  lovable-mobile-ios-test:
+    name: Lovable mobile - iOS test
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 24
+      xcode: latest
+    scripts:
+      - name: Install dependencies with Lovable's lockfile
+        script: |
+          npm install -g bun
+          cd expo && bun install --frozen-lockfile
+      - name: Generate the iOS project
+        script: cd expo && npx expo prebuild --platform ios --no-install
+      - name: Install CocoaPods dependencies
+        script: cd expo/ios && pod install
+      - name: Build for the iOS Simulator
+        script: |
+          cd expo/ios
+          # The workspace is named after your app, so look it up.
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          xcodebuild -workspace "$WORKSPACE" \
+            -scheme "${WORKSPACE%.xcworkspace}" \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir -p "$CM_BUILD_DIR/out"
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/Build/Products/Release-iphonesimulator/*.app \
+            "$CM_BUILD_DIR/out/ios-simulator-app.zip"
+    artifacts:
+      - out/ios-simulator-app.zip
+{{< /highlight >}}
+
+### Sign and publish
+
+Before you add the release workflows, set up the following:
+
+| **You need** | **Where to set it up** |
+|--------------|------------------------|
+| An Apple Developer Program membership and an app record in App Store Connect | [Publishing to App Store Connect](../yaml-publishing/app-store-connect/) |
+| An App Store Connect API key in Codemagic, and iOS signing files | [Signing iOS apps](../yaml-code-signing/signing-ios/) |
+| An Android upload keystore added to Codemagic | [Signing Android apps](../yaml-code-signing/signing-android/) |
+| A Google Play developer account and a service account key, saved as `GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS` in a group called `google_play` | [Publishing to Google Play](../yaml-publishing/google-play/) |
+
+Your bundle ID and Android package name are already set in `expo/app.json`. Use the same values in the
+workflows below and in the stores.
+
+{{<notebox>}}
+**Note:** Lovable signs Google Play bundles with its own upload key and doesn't offer it for download. If
+you have already uploaded a bundle from Lovable to Google Play, you need to
+[reset the upload key](https://support.google.com/googleplay/android-developer/answer/9842756) in Play
+Console before you can upload one signed with your key. Also, the first bundle of a new app has to be
+uploaded to Google Play manually.
+{{</notebox>}}
+
+Add these workflows under the same `workflows:` key, and replace the values that start with `YOUR_`:
+
+{{< highlight yaml "style=paraiso-dark">}}
+  # --- ANDROID: signed bundle for Google Play ---
+  lovable-mobile-android-release:
+    name: Lovable mobile - Google Play
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      android_signing:
+        - YOUR_KEYSTORE_REFERENCE_NAME
+      groups:
+        - google_play
+      vars:
+        PACKAGE_NAME: "YOUR_ANDROID_PACKAGE_NAME"
+      node: 24
+      java: 17
+    scripts:
+      - name: Install dependencies with Lovable's lockfile
+        script: |
+          npm install -g bun
+          cd expo && bun install --frozen-lockfile
+      - name: Set the version code
+        # Google Play needs a higher number for every upload.
+        script: |
+          LATEST=$(google-play get-latest-build-number \
+            --package-name "$PACKAGE_NAME")
+          if [ -z "$LATEST" ]; then LATEST=$BUILD_NUMBER; fi
+          export VERSION_CODE=$((LATEST + 1))
+          cd expo && node -e '
+            const fs = require("fs");
+            const config = require("./app.json");
+            const code = Number(process.env.VERSION_CODE);
+            config.expo.android.versionCode = code;
+            fs.writeFileSync("app.json", JSON.stringify(config, null, 2));
+          '
+      - name: Generate the Android project
+        script: cd expo && npx expo prebuild --platform android --no-install
+      - name: Build the signed bundle
+        # These properties replace the debug signing set by Expo.
+        script: |
+          cd expo/android
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          ./gradlew bundleRelease \
+            -Pandroid.injected.signing.store.file="$CM_KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$CM_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$CM_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$CM_KEY_PASSWORD"
+    artifacts:
+      - expo/android/app/build/outputs/bundle/release/*.aab
+    publishing:
+      google_play:
+        credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: true
+
+  # --- iOS: signed app for TestFlight ---
+  lovable-mobile-ios-release:
+    name: Lovable mobile - TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: YOUR_APP_STORE_CONNECT_KEY_NAME
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: YOUR_APP_BUNDLE_ID
+      vars:
+        # App Store Connect > App Information > Apple ID
+        APP_STORE_APPLE_ID: YOUR_APP_APPLE_ID
+      node: 24
+      xcode: latest
+    scripts:
+      - name: Install dependencies with Lovable's lockfile
+        script: |
+          npm install -g bun
+          cd expo && bun install --frozen-lockfile
+      - name: Set the build number
+        # App Store Connect needs a higher number for every upload.
+        script: |
+          LATEST=$(app-store-connect get-latest-testflight-build-number \
+            "$APP_STORE_APPLE_ID")
+          if [ -z "$LATEST" ]; then LATEST=$BUILD_NUMBER; fi
+          export IOS_BUILD=$((LATEST + 1))
+          cd expo && node -e '
+            const fs = require("fs");
+            const config = require("./app.json");
+            config.expo.ios.buildNumber = process.env.IOS_BUILD;
+            fs.writeFileSync("app.json", JSON.stringify(config, null, 2));
+          '
+      - name: Generate the iOS project
+        script: cd expo && npx expo prebuild --platform ios --no-install
+      - name: Install CocoaPods dependencies
+        script: cd expo/ios && pod install
+      - name: Set up code signing
+        script: xcode-project use-profiles
+      - name: Build the ipa
+        script: |
+          cd expo/ios
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          xcode-project build-ipa \
+            --workspace "$WORKSPACE" \
+            --scheme "${WORKSPACE%.xcworkspace}"
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+{{< /highlight >}}
+
+Keep in mind:
+
+- **Publish your website first** if your mobile app uses it for data or sign-in. Installed apps connect to
+  your published website. We tested an app without sign-in or a database, so such apps may need extra setup.
+- **Version number:** the version users see comes from `version` in `expo/app.json`. Raise it for each new
+  release in the App Store.
+- **Apple features:** if your app uses a capability such as push notifications, make sure it is enabled for
+  your bundle ID in your Apple Developer account.
+
 ## Further reading
 
 - [Adding apps to Codemagic](../getting-started/adding-apps/)
 - [Using codemagic.yaml](../yaml-basic-configuration/yaml-getting-started/)
 - [Building an unsigned iOS app for the simulator](../yaml-code-signing/ios-simulator-builds/)
 - [Ionic Capacitor apps](../yaml-quick-start/building-an-ionic-app/)
+- [React Native apps](../yaml-quick-start/building-a-react-native-app/)
+- [Lovable: Mobile apps](https://docs.lovable.dev/features/mobile-apps)
 - [Lovable: GitHub integration](https://docs.lovable.dev/integrations/github)
 - [GitHub: Creating an account](https://docs.github.com/en/get-started/start-your-journey/creating-an-account-on-github)
 - [Capacitor documentation](https://capacitorjs.com/docs)
