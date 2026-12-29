@@ -565,7 +565,7 @@ workflows:
       java: 17
     scripts:
       - name: Install dependencies with Lovable's lockfile
-        script: |
+        script: | 
           npm install -g bun
           cd expo && bun install --frozen-lockfile
       - name: Generate the Android project
@@ -573,7 +573,7 @@ workflows:
         script: cd expo && npx expo prebuild --platform android --no-install
       - name: Build the APK
         # A release build contains the app code, so it runs on its own.
-        script: |
+        script: | 
           cd expo/android
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           ./gradlew assembleRelease
@@ -590,7 +590,7 @@ workflows:
       xcode: latest
     scripts:
       - name: Install dependencies with Lovable's lockfile
-        script: |
+        script: | 
           npm install -g bun
           cd expo && bun install --frozen-lockfile
       - name: Generate the iOS project
@@ -598,7 +598,7 @@ workflows:
       - name: Install CocoaPods dependencies
         script: cd expo/ios && pod install
       - name: Build for the iOS Simulator
-        script: |
+        script: | 
           cd expo/ios
           # The workspace is named after your app, so look it up.
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
@@ -656,12 +656,12 @@ Add these workflows under the same `workflows:` key, and replace the values that
       java: 17
     scripts:
       - name: Install dependencies with Lovable's lockfile
-        script: |
+        script: | 
           npm install -g bun
           cd expo && bun install --frozen-lockfile
       - name: Set the version code
         # Google Play needs a higher number for every upload.
-        script: |
+        script: | 
           LATEST=$(google-play get-latest-build-number \
             --package-name "$PACKAGE_NAME")
           if [ -z "$LATEST" ]; then LATEST=$BUILD_NUMBER; fi
@@ -671,13 +671,12 @@ Add these workflows under the same `workflows:` key, and replace the values that
             const config = require("./app.json");
             const code = Number(process.env.VERSION_CODE);
             config.expo.android.versionCode = code;
-            fs.writeFileSync("app.json", JSON.stringify(config, null, 2));
-          '
+            fs.writeFileSync("app.json", JSON.stringify(config, null, 2));'
       - name: Generate the Android project
         script: cd expo && npx expo prebuild --platform android --no-install
       - name: Build the signed bundle
         # These properties replace the debug signing set by Expo.
-        script: |
+        script: | 
           cd expo/android
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           ./gradlew bundleRelease \
@@ -711,12 +710,12 @@ Add these workflows under the same `workflows:` key, and replace the values that
       xcode: latest
     scripts:
       - name: Install dependencies with Lovable's lockfile
-        script: |
+        script: | 
           npm install -g bun
           cd expo && bun install --frozen-lockfile
       - name: Set the build number
         # App Store Connect needs a higher number for every upload.
-        script: |
+        script: | 
           LATEST=$(app-store-connect get-latest-testflight-build-number \
             "$APP_STORE_APPLE_ID")
           if [ -z "$LATEST" ]; then LATEST=$BUILD_NUMBER; fi
@@ -734,7 +733,7 @@ Add these workflows under the same `workflows:` key, and replace the values that
       - name: Set up code signing
         script: xcode-project use-profiles
       - name: Build the ipa
-        script: |
+        script: | 
           cd expo/ios
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
           xcode-project build-ipa \
