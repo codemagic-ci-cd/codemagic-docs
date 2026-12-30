@@ -363,6 +363,10 @@ Android works the same way. Upload your keystore under **Code signing identities
 
 The sample repository ships these settings as commented blocks, so it runs without any accounts. Switch them on once your app is registered with App Store Connect or Google Play.
 
+## Store screenshots
+
+You can also capture your store listing images with e2e or Maestro. See [App Store and Google Play screenshots](../yaml-publishing/screenshots/).
+
 ## Using a coding agent
 
 The sample repository includes two skills for coding agents such as Claude Code, in its `skills` folder. One adds e2e and the Codemagic workflows to your app. The other starts a build through the Codemagic REST API, waits for it, finds the failing step and reads its log, so the agent can fix errors until the workflows pass. Copy the folders into your project's `.claude/skills` folder. The build skill needs an API token in `CM_API_TOKEN` and the app's id in `CM_APP_ID`.

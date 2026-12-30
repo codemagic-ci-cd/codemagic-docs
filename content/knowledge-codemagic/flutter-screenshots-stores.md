@@ -11,6 +11,10 @@ If you are going to publish your Flutter app to **App Store Connect** or the **G
 
 In order to strictly follow the steps below, you'll need to use [Riverpod](https://pub.dev/packages/flutter_riverpod) (for dependency injection) and [intl](https://pub.dev/packages/intl) (for internationalization) in your Flutter project. While it might not be necessary for your project, it’s important to keep in mind that, if you want this approach to work, you’ll have to properly separate the UI from the logic in your code, using Riverpod or some other means of dependency injection, so you can easily mock anything you want.
 
+{{<notebox>}}
+This page renders Flutter widgets with golden tests. To capture the running app instead, for Flutter or other frameworks, see [App Store and Google Play screenshots](../yaml-publishing/screenshots/).
+{{</notebox>}}
+
 ## Automate screenshots generation
 
 The screenshots will be generated thanks to golden testing, using the [Golden Toolkit](https://pub.dev/packages/golden_toolkit) package. In the steps below, the screenshots will be illustrated as they are commonly seen in the stores. For each illustrated screenshot, here are the main steps to follow:

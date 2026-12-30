@@ -170,3 +170,7 @@ To target "**Wear OS Only**" track, add **wear:** in the track name.
 {{<notebox>}}
 **Note:** To use different Google Play Console accounts for publishing your Android apps, set up separate workflows. 
 {{</notebox>}}
+
+## Screenshots
+
+To capture your store listing images automatically, see [App Store and Google Play screenshots](../yaml-publishing/screenshots/).
