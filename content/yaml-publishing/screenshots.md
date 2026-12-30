@@ -1,7 +1,11 @@
 ---
 title: App Store and Google Play screenshots
-description: Capture store screenshots automatically with Maestro or e2e on Codemagic
+description: Create store screenshots automatically on Codemagic and upload them
 weight: 3
+aliases:
+  - /knowledge-codemagic/flutter-screenshots-stores
+  - /flutter/generate-upload-screenshots-stores
+  - /flutter-configuration/generate-upload-screenshots-stores
 ---
 
 Both stores ask for screenshots, and they go out of date every time your interface changes. This guide adds Codemagic workflows that open your app, walk through it and save a screenshot of each screen in sizes the stores accept.
@@ -27,7 +31,7 @@ Check the current rules before you rely on these: [Apple](https://developer.appl
 | [e2e](#using-e2e-instead) | You already test with e2e | Needs a small helper to save full-size images |
 | fastlane [`snapshot`](https://docs.fastlane.tools/actions/snapshot/) and [`screengrab`](https://docs.fastlane.tools/actions/screengrab/) | Native apps that already have XCUITest or Espresso tests | You write and maintain separate UI tests for iOS and Android |
 | [Detox](../yaml-testing/detox-testing/) `device.takeScreenshot()` | React Native apps already tested with Detox | |
-| [Flutter golden tests](../knowledge-codemagic/flutter-screenshots-stores/) | Flutter apps that want decorated images without a device | Renders widgets, not the running app |
+| [`golden_screenshot`](#flutter-screenshots-without-a-simulator) | Flutter apps that want fast runs or captions without a device | Renders your screens, not the running app |
 
 ## Create screenshots with Maestro
 
@@ -206,7 +210,194 @@ workflows:
       - out/**
 {{< /highlight >}}
 
-Download the images from the build artifacts and look through them before you upload anything.
+The images are saved as build artifacts.
+
+## Flutter: screenshots without a simulator
+
+Flutter apps can render store screenshots in a test with [`golden_screenshot`](https://pub.dev/packages/golden_screenshot). No simulator or emulator is involved, so one workflow produces the images for both stores quickly. The trade-off is that you render your screens with demo data instead of running the whole app, and the status bar is drawn by the package.
+
+### 1. Add the package
+
+{{< highlight bash "style=paraiso-dark">}}
+flutter pub add 'dev:golden_screenshot:^11.0.1'
+{{< /highlight >}}
+
+Version 11 works with apps that import `package:flutter/material.dart`. Version 12 is built for the separate `material_ui` package, so use it only if your app has moved to that.
+
+### 2. Write the test
+
+Save this as `test/store_screenshots_test.dart`. Replace the screens, the demo data and the theme with your own.
+
+{{< highlight dart "style=paraiso-dark">}}
+@Tags(['screenshots'])
+library;
+
+import 'package:beanline/screens/cart.dart';
+import 'package:beanline/screens/menu.dart';
+import 'package:beanline/screens/sign_in.dart';
+import 'package:beanline/state.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:golden_screenshot/golden_screenshot.dart';
+
+// The key is the start of each file path, laid out for the upload tools.
+const devices = {
+  'screenshots/en-US/iphone-': ScreenshotDevice(
+    platform: TargetPlatform.iOS,
+    resolution: Size(1206, 2622),
+    pixelRatio: 3,
+    goldenSubFolder: 'iphone/',
+    frameBuilder: ScreenshotFrame.iphone,
+  ),
+  'screenshots/en-US/ipad-': ScreenshotDevice(
+    platform: TargetPlatform.iOS,
+    resolution: Size(2064, 2752),
+    pixelRatio: 2,
+    goldenSubFolder: 'ipad/',
+    frameBuilder: ScreenshotFrame.ipad,
+  ),
+  'metadata/android/en-US/images/phoneScreenshots/': ScreenshotDevice(
+    platform: TargetPlatform.android,
+    resolution: Size(1080, 1920),
+    pixelRatio: 2.625,
+    goldenSubFolder: 'phone/',
+    frameBuilder: ScreenshotFrame.androidPhone,
+  ),
+  'metadata/android/en-US/images/tenInchScreenshots/': ScreenshotDevice(
+    platform: TargetPlatform.android,
+    resolution: Size(1440, 2560),
+    pixelRatio: 2,
+    goldenSubFolder: 'tablet/',
+    frameBuilder: ScreenshotFrame.androidTablet,
+  ),
+};
+
+// The screens to capture, each with demo data.
+final screens = <String, Widget Function()>{
+  '01-sign-in': () => app(AppState(), const SignInScreen()),
+  '02-menu': () => app(demoState(), const MenuScreen()),
+  '03-cart': () => app(demoState(), const CartScreen()),
+};
+
+AppState demoState() => AppState()
+  ..signIn('ada@example.test')
+  ..add('espresso')
+  ..add('flat-white');
+
+Widget app(AppState state, Widget screen) => AppScope(state: state, child: screen);
+
+void main() {
+  for (final MapEntry(key: path, value: device) in devices.entries) {
+    for (final MapEntry(key: name, value: screen) in screens.entries) {
+      final file = '$path$name';
+      testGoldens(file, (tester) async {
+        await tester.pumpWidget(
+          ScreenshotApp(
+            device: device,
+            theme: ThemeData(
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: const Color(0xFF6F4E37),
+              ),
+            ),
+            home: screen(),
+          ),
+        );
+        await tester.loadAssets();
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../out/fastlane/$file.png'),
+        );
+      });
+    }
+  }
+}
+{{< /highlight >}}
+
+The images only exist after you generate them, so leave this file out of your normal test runs with `flutter test -x screenshots`.
+
+### 3. Run it on Codemagic
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  screenshots-flutter:
+    name: Screenshots Flutter
+    max_build_duration: 30
+    environment:
+      flutter: stable
+    scripts:
+      - name: Create screenshots
+        script: | 
+          flutter pub get
+          flutter test --update-goldens test/store_screenshots_test.dart
+      - name: Remove the alpha channel
+        script: | 
+          # Neither store accepts screenshots with an alpha channel
+          python3 -c "import PIL" 2>/dev/null || pip3 install -q pillow
+          python3 - <<'PY'
+          import pathlib
+          from PIL import Image
+          for f in pathlib.Path("out").rglob("*.png"):
+              Image.open(f).convert("RGB").save(f)
+          PY
+    artifacts:
+      - out/**
+{{< /highlight >}}
+
+To upload, add both steps from [Upload to the stores](#upload-to-the-stores) to this workflow, together with their environment variable groups.
+
+### Captions and backgrounds
+
+To put a headline above each screen, add this function to the test file and pass `captioned(device, 'Order before you arrive')` to `ScreenshotApp` in place of `device`. Change the colors, text and layout to match your brand.
+
+{{< highlight dart "style=paraiso-dark">}}
+// Puts a headline above the framed screen.
+ScreenshotDevice captioned(ScreenshotDevice device, String caption) {
+  return ScreenshotDevice(
+    platform: device.platform,
+    resolution: device.resolution,
+    pixelRatio: device.pixelRatio,
+    goldenSubFolder: device.goldenSubFolder,
+    frameBuilder: ({required device, frameColors, required child}) {
+      final size = device.resolution / device.pixelRatio;
+      return Material(
+        color: const Color(0xFF6F4E37),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
+              child: Text(
+                caption,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 32),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                child: FittedBox(
+                  child: SizedBox.fromSize(
+                    size: size,
+                    child: ScreenshotFrame.noFrame(
+                      device: device,
+                      frameColors: frameColors,
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+{{< /highlight >}}
+
+### More languages
+
+Pass `locale`, `localizationsDelegates` and `supportedLocales` to `ScreenshotApp` as you would to `MaterialApp`, repeat the tests for each language and put the language code in the file path in place of `en-US`.
 
 ## Using e2e instead
 
@@ -235,45 +426,90 @@ Call `capture('02-menu')` on each screen. In the workflows above, install the e2
 
 ## Upload to the stores
 
-Capturing and uploading are separate steps, so you can pick any uploader. Set up API keys first: see [App Store Connect publishing](../yaml-publishing/app-store-connect/) and [Google Play publishing](../yaml-publishing/google-play/).
+You can upload from the same workflows that capture the images, by adding one more step to each. Keep them separate from the workflows that build your app for release: screenshots belong to the store listing, not to a build, so you only need to run these when your interface changes.
 
-| Tool | Stores |
-|---|---|
-| [App Store Connect CLI](https://asccli.sh) (`asc`) | App Store |
-| fastlane [`deliver`](https://docs.fastlane.tools/actions/deliver/) | App Store |
-| fastlane [`supply`](https://docs.fastlane.tools/actions/supply/) | Google Play |
+Set up API keys first and add them to environment variable groups: see [App Store Connect publishing](../yaml-publishing/app-store-connect/) and [Google Play publishing](../yaml-publishing/google-play/).
 
-The folders produced above follow the layout `deliver` and `supply` expect.
+If you want to look at the images before they reach the store, run the workflows without the upload steps first and download the artifacts.
 
-### App Store Connect CLI
+### App Store Connect
 
-`asc` takes one device size per folder, so split the images first. `validate` checks the files on the build machine without contacting Apple, and `--dry-run` shows what an upload would change.
+This step uses the [App Store Connect CLI](https://asccli.sh) (`asc`). The app version you upload to must already exist in App Store Connect and still be editable, for example in **Prepare for Submission**. `--replace` makes the screenshots in the store match the files from this build.
 
-{{< highlight bash "style=paraiso-dark">}}
-brew install asc
-export DO_NOT_TRACK=1 # turns off the tool's usage telemetry
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  screenshots-ios:
+    environment:
+      groups:
+        # APP_STORE_CONNECT_PRIVATE_KEY, APP_STORE_CONNECT_KEY_IDENTIFIER
+        # and APP_STORE_CONNECT_ISSUER_ID
+        - appstore_credentials
+      vars:
+        APP_STORE_APPLE_ID: 1234567890 # your app's Apple ID
+        APP_VERSION: "1.2.0"           # the version you are preparing
+    scripts:
+      # ...the capture steps from above, then:
+      - name: Upload to App Store Connect
+        script: | 
+          set -euo pipefail
+          brew install asc
+          export DO_NOT_TRACK=1 # turns off the tool's usage telemetry
 
-SRC=out/fastlane/screenshots/en-US
-mkdir -p out/asc/iphone out/asc/ipad
-cp $SRC/iphone-* out/asc/iphone/
-cp $SRC/ipad-* out/asc/ipad/
+          echo "$APP_STORE_CONNECT_PRIVATE_KEY" > /tmp/AuthKey.p8
+          chmod 600 /tmp/AuthKey.p8
+          asc auth login --bypass-keychain --name codemagic \
+            --key-id "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
+            --issuer-id "$APP_STORE_CONNECT_ISSUER_ID" \
+            --private-key /tmp/AuthKey.p8
 
-asc screenshots validate --path out/asc/iphone --device-type IPHONE_61
-asc screenshots validate --path out/asc/ipad --device-type IPAD_PRO_3GEN_129
-
-# Needs App Store Connect API key authentication
-asc screenshots upload --app "$APP_STORE_APPLE_ID" --version "$APP_VERSION" --locale en-US \
-  --path out/asc/iphone --device-type IPHONE_61 --dry-run
+          # asc takes one device size per folder
+          SRC=out/fastlane/screenshots/en-US
+          for SET in iphone:IPHONE_61 ipad:IPAD_PRO_3GEN_129; do
+            IFS=: read -r NAME TYPE <<< "$SET"
+            mkdir -p "out/asc/$NAME"
+            cp "$SRC/$NAME"-* "out/asc/$NAME/"
+            asc screenshots validate --path "out/asc/$NAME" --device-type "$TYPE"
+            asc screenshots upload --app "$APP_STORE_APPLE_ID" --version "$APP_VERSION" \
+              --locale en-US --path "out/asc/$NAME" --device-type "$TYPE" \
+              --replace --confirm
+          done
 {{< /highlight >}}
 
-Repeat the upload for the iPad folder, and remove `--dry-run` when the preview looks right.
+If your app doesn't support iPad, remove the `ipad` entry here and in the capture step.
+
+### Google Play
+
+This step uses fastlane [`supply`](https://docs.fastlane.tools/actions/supply/) and uploads only the screenshots. They replace the ones in your store listing.
+
+{{< highlight yaml "style=paraiso-dark">}}
+workflows:
+  screenshots-android:
+    environment:
+      groups:
+        - google_play # GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
+      vars:
+        PACKAGE_NAME: "com.example.app"
+    scripts:
+      # ...the capture steps from above, then:
+      - name: Upload to Google Play
+        script: | 
+          echo "$GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS" > /tmp/play-key.json
+          fastlane supply --package_name "$PACKAGE_NAME" \
+            --json_key /tmp/play-key.json \
+            --metadata_path out/fastlane/metadata/android \
+            --skip_upload_apk true --skip_upload_aab true \
+            --skip_upload_metadata true --skip_upload_changelogs true \
+            --skip_upload_images true
+{{< /highlight >}}
 
 {{<notebox>}}
 Google Play listing changes can reach your public store page once they pass review. Check your publishing settings in Play Console before uploading.
 {{</notebox>}}
 
+For App Store Connect you can also use fastlane [`deliver`](https://docs.fastlane.tools/actions/deliver/), which reads the `out/fastlane/screenshots` folder as it is.
+
 ## Limits
 
-- No device frames or marketing captions. Use a design tool, fastlane [`frameit`](https://docs.fastlane.tools/actions/frameit/) or `asc screenshots frame` for those.
-- The workflows above capture one language.
+- The Maestro workflows add no device frames or marketing captions. Use a design tool, fastlane [`frameit`](https://docs.fastlane.tools/actions/frameit/) or `asc screenshots frame` for those.
+- The Maestro workflows capture one language.
 - Dark mode needs an app that has a dark theme.
