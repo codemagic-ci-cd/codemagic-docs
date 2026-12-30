@@ -173,4 +173,4 @@ To target "**Wear OS Only**" track, add **wear:** in the track name.
 
 ## Screenshots
 
-To capture your store listing images automatically, see [App Store and Google Play screenshots](../yaml-publishing/screenshots/).
+To capture your store listing images automatically, see [Store screenshots](../yaml-publishing/screenshots/).

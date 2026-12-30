@@ -1,5 +1,5 @@
 ---
-title: App Store and Google Play screenshots
+title: Store screenshots
 description: Create store screenshots automatically on Codemagic and upload them
 weight: 3
 aliases:
@@ -28,7 +28,6 @@ Check the current rules before you rely on these: [Apple](https://developer.appl
 | Tool | Good choice when | Keep in mind |
 |---|---|---|
 | **Maestro** (used below) | You want one short YAML file for both platforms | Free CLI, no code needed |
-| [e2e](#using-e2e-instead) | You already test with e2e | Needs a small helper to save full-size images |
 | fastlane [`snapshot`](https://docs.fastlane.tools/actions/snapshot/) and [`screengrab`](https://docs.fastlane.tools/actions/screengrab/) | Native apps that already have XCUITest or Espresso tests | You write and maintain separate UI tests for iOS and Android |
 | [Detox](../yaml-testing/detox-testing/) `device.takeScreenshot()` | React Native apps already tested with Detox | |
 | [`golden_screenshot`](#flutter-screenshots-without-a-simulator) | Flutter apps that want fast runs or captions without a device | Renders your screens, not the running app |
@@ -398,31 +397,6 @@ ScreenshotDevice captioned(ScreenshotDevice device, String caption) {
 ### More languages
 
 Pass `locale`, `localizationsDelegates` and `supportedLocales` to `ScreenshotApp` as you would to `MaterialApp`, repeat the tests for each language and put the language code in the file path in place of `en-US`.
-
-## Using e2e instead
-
-If your tests are written with [e2e](../yaml-testing/e2e/), you can use them for screenshots too. Note that `app.screenshot()` saves images at point size (402 × 874 on an iPhone 17 Pro), which is too small for the stores, so capture with `simctl` or `adb` from the test:
-
-{{< highlight typescript "style=paraiso-dark">}}
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-const OUT = join('store-screenshots', process.env.SHOTS_SET ?? 'default');
-
-function capture(name: string) {
-  mkdirSync(OUT, { recursive: true });
-  const file = join(OUT, `${name}.png`);
-  if (process.env.SHOTS_PLATFORM === 'android') {
-    const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 });
-    writeFileSync(file, png);
-  } else {
-    execFileSync('xcrun', ['simctl', 'io', process.env.E2E_IOS_DEVICE ?? 'booted', 'screenshot', file]);
-  }
-}
-{{< /highlight >}}
-
-Call `capture('02-menu')` on each screen. In the workflows above, install the e2e dependencies with Node.js 24 and replace the `maestro` command with `npx e2e run`, setting `SHOTS_SET`, `E2E_IOS_DEVICE` and `SHOTS_PLATFORM=android` where needed. Then convert the files from `store-screenshots`.
 
 ## Upload to the stores
 

@@ -63,4 +63,4 @@ Post-processing does not consume any build minutes.
 
 ## Screenshots
 
-To capture your store listing images automatically, see [App Store and Google Play screenshots](../yaml-publishing/screenshots/).
+To capture your store listing images automatically, see [Store screenshots](../yaml-publishing/screenshots/).

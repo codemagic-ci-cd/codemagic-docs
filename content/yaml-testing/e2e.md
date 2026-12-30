@@ -365,7 +365,7 @@ The sample repository ships these settings as commented blocks, so it runs witho
 
 ## Store screenshots
 
-You can also capture your store listing images with e2e or Maestro. See [App Store and Google Play screenshots](../yaml-publishing/screenshots/).
+To create your store listing images, see [Store screenshots](../yaml-publishing/screenshots/), which uses Maestro.
 
 ## Using a coding agent
 
