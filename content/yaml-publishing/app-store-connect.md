@@ -60,3 +60,7 @@ Post-processing of App Store Distribution jobs, or Magic Actions in short, has a
 Note that Codemagic does not send status updates on the post-processing step. You can check the build log for the status of post-processing or check your email for updates from App Store Connect.
 
 Post-processing does not consume any build minutes.
+
+## Screenshots
+
+To capture your store listing images automatically, see [Store screenshots](../yaml-publishing/screenshots/).
